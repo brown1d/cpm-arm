@@ -1,4 +1,4 @@
-# Local handoff after phase 09
+# Local handoff after phase 10 packaging
 
 The user wants to develop a self-booting CP/M system for Raspberry Pi 3B/3B+ in local Codex on a Mac. The long-term goal is a direct A> prompt, native ARM programs and CP/M-80 compatibility. Use QEMU throughout. GitHub was considered and then dropped in favor of local Git. No remote or credentials are needed.
 
@@ -20,7 +20,8 @@ The user first reported a rainbow splash stall and later reported a keyboard lay
 6. Phase 07 binds the original BDOS and CCP through cpm/session.c. Run `make qemu-ccp` for original and altered fixture transcripts or `make qemu-interactive` for a disposable SD card and interactive CCP. The numbered BIOS and file services are documented in docs/compatibility.md. The local build requires `vendor/cpm-m3.tgz` and preserves upstream sources and notices.
 7. Phase 08 adds the checked .ARM loader in cpm/native.c, the native stack switch in platform/pi3/native_entry.S and the executable TPA mapping in the Circle page table. The [ARM ABI](arm-abi.md) covers the versioned M3-derived header, entry, BDOS, tail and FCBs. Run `make qemu-native` or try `HELLO DAVID` in `make qemu-interactive`. Use the README card instructions to run HELLO on the Pi.
 8. Phase 09 adds native ED, PIP and SYNC command subsets. `make apps` builds the binaries and `make qemu-interactive` stages them on disposable drive A. Use `make qemu-utilities` to exercise editing, copying, sync, cold boot and destination failures. BIOS function 24 reports mounted-drive write protection without changing the selected drive. See [commands and SD instructions](utilities.md).
-9. Phase 10 is next. Assemble a versioned SD layout with boot files, disk images containing the native utilities, checksums, source notices and installation instructions. Provide a release verifier. Preserve user disk images and the separation between shareable source and locally linked artifacts. Populate the compatibility matrix from observed results and repeat the native and utility checks on the physical Pi.
+9. Phase 10 stages the private local SD kit with `make release`. The verified kit is `build/releases/cpm-arm-local-p10-c60cd7447948-6b1858da3696`. `make verify` reads the latest kit or accepts `RELEASE_DIR`. `make release-source` stages the separate source distribution. QEMU runs the staged kernel and images via `make qemu-release`, recording separate startup and cold-start transcripts plus hashes under `build/release-evidence`. The kit contains the compatibility matrix and installation instructions.
+10. Finish the phase 10 physical check on a confirmed spare card. The mounted `PI` volume already contained a CP/M installation and four images, and no Pi UART device was available. The volume was left untouched. Stage the kit's `SD` contents on the spare, record HDMI/USB and serial-only cold boots, and confirm note persistence after power-off. Then update the release matrix. Historical CP/M-80 and CP/M-68K comparisons are still unrun.
 
 ## Disk and program architecture
 

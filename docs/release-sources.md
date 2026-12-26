@@ -1,0 +1,20 @@
+# Source notices and local assembly
+
+`make release` produces a private, locally assembled SD kit. Its kernel links the Digital Research-derived CP/M-M3 BDOS and CCP. The kit includes the library notices and the firmware license. Keep the locally linked kernel, the CP/M-M3 archive and the historical prebuilt binaries out of distributions.
+
+`make release-source` stages a versioned source directory with project sources, build instructions and the pinned Circle source archive. The Raspberry Pi firmware license is included for reference. The source directory excludes the CP/M-M3 archive and extracted sources, linked kernels, historical prebuilt files, firmware binaries, and disk images.
+
+| Component | Revision and notice |
+|---|---|
+| CP/M-ARM | Project source and local patches under GPL-3.0-or-later. See `LICENSE`. |
+| Circle | `20bc3101116de089a9a6deb6d5d909725cbf26be`, bundled as `vendor/circle.tgz`. See the archive's LICENSE, CREDITS and individual source notices. |
+| FatFs | Source and notice in the pinned Circle archive at `addon/fatfs`. |
+| CP/M-M3 and Digital Research code | `88d3425f9fca587e1741565b0a7aac04a0db22e8`. Retain the original file notices in your local archive. |
+| Pi firmware | `0641c5bf25d185d5bf25d8dcafd1da6dc8fdbf68`. See `vendor/firmware/LICENCE.broadcom` or the kit's `SD/LICENCE.broadcom`. |
+
+## Assemble from the source directory
+
+1. In the source directory, run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux. Install GNU Arm Embedded GCC and G++ 16.2.0, GNU Make, Python 3.12 or later, patch and cpmtools. The project README lists the dependencies for QEMU tests.
+2. Place a locally obtained copy of the pinned CP/M-M3 archive at `vendor/cpm-m3.tgz`. Its SHA-256 must be `b1b9ed05937d7e45fcff4ead029e6b6ee2fd683274612a344699e7520caf54d7`. In a checkout with network access, `make audit` can obtain the pinned archive and check the source inventory. [Pinned CP/M-M3 source](https://github.com/johnsonjh/cpm-m3/tree/88d3425f9fca587e1741565b0a7aac04a0db22e8)
+3. Place the matching unmodified `bootcode.bin`, `fixup.dat` and `start.elf` from the pinned firmware's `boot` directory in `vendor/firmware`, alongside the matching notice. The build checks all four hashes against `tools/project.py`. [Pinned Pi firmware](https://github.com/raspberrypi/firmware/tree/0641c5bf25d185d5bf25d8dcafd1da6dc8fdbf68/boot)
+4. Run `make release`, then `make verify`. Use the generated kit's `INSTALL.md` for SD staging and hardware checks.

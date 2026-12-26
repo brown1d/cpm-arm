@@ -31,14 +31,14 @@ def sample(path):
     return f"{digest:08x}"
 
 
-def make_card(destination, images, read_only=False):
+def make_card(destination, images, read_only=False, *, config=OUTPUT / "CPM.INI"):
     # QEMU raspi3b requires a power-of-two SD size. One-sector clusters keep
     # this small card above FAT32's minimum cluster count.
     with destination.open("xb") as card:
         card.truncate(64 * 1024 * 1024)
     mtools("mformat", "-i", destination, "-F", "-c", "1", "::")
     mtools("mmd", "-i", destination, "::/DISKS")
-    mtools("mcopy", "-i", destination, OUTPUT / "CPM.INI", "::/")
+    mtools("mcopy", "-i", destination, config, "::/")
     for name, source in images.items():
         mtools("mcopy", "-i", destination, source, f"::/DISKS/{name}")
     if read_only:

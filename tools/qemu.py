@@ -17,11 +17,11 @@ CONSOLE_INPUT = b"\x7fabx\x7fc\r\nrr\x03z\n"
 CONSOLE_OUTPUT = b"abx\b \bc\r\nrr^C\r\nz\r\n"
 
 
-def qemu_command(serial):
+def qemu_command(serial, kernel=BOOT / IMAGE):
     cmd = ["qemu-system-aarch64", "-M", "raspi3b", "-display", "none", "-monitor", "none",
            "-serial", serial, "-device",
            "loader,file=build/entry.bin,addr=0x4000000,cpu-num=0,force-raw=on",
-           "-device", f"loader,file={BOOT/IMAGE},addr=0x8000,force-raw=on"]
+           "-device", f"loader,file={kernel},addr=0x8000,force-raw=on"]
     for cpu in range(1, 4):
         cmd += ["-device", f"loader,addr=0x4000000,cpu-num={cpu}"]
     return cmd
@@ -37,13 +37,13 @@ def read_until(proc, selector, data, done):
             data.extend(block)
 
 
-def verify_boot(data):
+def verify_boot(data, identifier=None):
     end = data.find(BOOT_END)
     if end < 0:
         raise ValueError("missing READY")
     end += len(BOOT_END)
     text = data[:end].decode("ascii").replace("\r", "")
-    if not re.fullmatch(r"CP/M-ARM build=" + re.escape(build_id()) +
+    if not re.fullmatch(r"CP/M-ARM build=" + re.escape(identifier or build_id()) +
                         r" AArch32\nlogger: Circle 51\.1\.1 started on Raspberry Pi 3 Model B 1GB\n"
                         r"Board=Raspberry Pi 3 Model B RAM=1024 MiB ARM=[1-9][0-9]* MiB\nREADY\n", text):
         raise ValueError("unexpected boot transcript")
@@ -52,10 +52,11 @@ def verify_boot(data):
     return end
 
 
-def regression(mode, *, card=None, expected_storage=None, log=None, dialogue=None):
+def regression(mode, *, card=None, expected_storage=None, log=None, dialogue=None,
+               kernel=BOOT / IMAGE, identifier=None):
     if log is None:
         log = Path("build/uart.log" if mode == "boot" else "build/console-uart.log")
-    cmd = qemu_command("stdio")
+    cmd = qemu_command("stdio", kernel)
     if card is not None:
         cmd += ["-drive", f"if=sd,format=raw,file={card}"]
     data = bytearray()
@@ -64,7 +65,7 @@ def regression(mode, *, card=None, expected_storage=None, log=None, dialogue=Non
         selector.register(proc.stdout, selectors.EVENT_READ)
         try:
             read_until(proc, selector, data, lambda data: BOOT_END in data or b"FAIL" in data)
-            end = verify_boot(data)
+            end = verify_boot(data, identifier)
             if mode in ("console", "ccp"):
                 marker = ECHO_BANNER if mode == "console" else CCP_BANNER
                 read_until(proc, selector, data, lambda data: marker in data[end:])

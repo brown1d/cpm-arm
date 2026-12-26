@@ -119,9 +119,9 @@ def build_id():
     h = hashlib.sha256((CIRCLE + M3 + compiler()).encode())
     for src in sources:
         h.update(src.read_bytes())
-    return "p09-" + h.hexdigest()[:12]
+    return "p10-" + h.hexdigest()[:12]
 
-def validate(root):
+def validate_boot_files(root):
     for name, checksum in FIRMWARE.items():
         require(digest(root / name) == checksum, f"bad firmware {name}")
     require((root / "config.txt").read_bytes() == (PI / "config.txt").read_bytes(),
@@ -129,9 +129,12 @@ def validate(root):
     lines = (root / "config.txt").read_text().splitlines()
     for key, value in [("kernel", IMAGE), ("arm_64bit", "0"), ("enable_uart", "1")]:
         require([x for x in lines if x.startswith(key+"=")] == [key+"="+value], key)
+    require((root / "cmdline.txt").is_file(), "missing cmdline.txt")
+
+def validate(root):
+    validate_boot_files(root)
     require((root / IMAGE).stat().st_size > 0 and digest(root / IMAGE) == digest(PI / IMAGE),
             "kernel image mismatch")
-    require((root / "cmdline.txt").is_file(), "missing cmdline.txt")
 
 def run(task, *args):
     if task == "doctor":

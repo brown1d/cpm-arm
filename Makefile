@@ -15,7 +15,7 @@ AARCH64_AS ?= aarch64-linux-gnu-as
 AARCH64_OBJCOPY ?= aarch64-linux-gnu-objcopy
 endif
 
-.PHONY: all doctor audit kernel bootdir check disks check-disks apps test qemu qemu-boot qemu-console qemu-interactive qemu-storage qemu-ccp qemu-native qemu-utilities clean
+.PHONY: all doctor audit kernel bootdir check disks check-disks apps test qemu qemu-boot qemu-console qemu-interactive qemu-storage qemu-ccp qemu-native qemu-utilities release release-source verify qemu-release clean
 all: test qemu
 doctor:
 	$(PY) tools/project.py doctor "$(AARCH64_AS)" "$(AARCH64_OBJCOPY)"
@@ -89,6 +89,14 @@ qemu-native: bootdir build/entry.bin disks apps build/apps/THUMB.ARM build/apps/
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_native.py
 qemu-utilities: bootdir build/entry.bin disks apps
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_utilities.py
+release: bootdir apps build/apps/THUMB.ARM build/apps/ABITEST.ARM
+	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/release.py stage
+release-source:
+	$(PY) tools/release.py source
+verify:
+	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/release.py verify $(if $(RELEASE_DIR),"$(RELEASE_DIR)")
+qemu-release: build/entry.bin
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_release.py $(if $(RELEASE_DIR),"$(RELEASE_DIR)")
 clean:
 	rm -rf build
 	@if test -f deps/circle/Rules.mk; then set -e; \

@@ -4,7 +4,7 @@ CP/M-ARM is a native 32-bit ARM port in development for bare-metal Raspberry Pi 
 
 ## Rebuild and run
 
-Use arm-none-eabi-gcc and arm-none-eabi-g++ **16.2.0**. Both are checked before compilation. On Apple Silicon, Homebrew's arm-none-eabi-gcc formula supplies both drivers. Check the installed versions with -dumpfullversion. If switching from a previous checkout run make clean first. The historical prebuilt/ directory retains the original GCC 14.2.1 reference. Use build/boot for the 16.2.0 build.
+Use arm-none-eabi-gcc and arm-none-eabi-g++ **16.2.0**. Both are checked before compilation. On Apple Silicon, Homebrew's arm-none-eabi-gcc formula supplies both drivers. Check the installed versions with -dumpfullversion. If switching from a previous checkout run make clean first. The historical prebuilt/ directory retains the original GCC 14.2.1 reference. The current kernel and firmware are staged in build/boot during the build.
 
 The build uses Python 3.12 or newer, GNU Make, patch, and Arm binutils. Host tests also use the native C compiler. On macOS, the QEMU stub uses Apple Clang from the Xcode Command Line Tools and GNU objcopy from Homebrew's binutils formula. On Linux it uses aarch64-linux-gnu-as and aarch64-linux-gnu-objcopy. Install QEMU with the raspi3b machine available. Circle and firmware are bundled.
 
@@ -54,7 +54,9 @@ For cross-host testing, copy a scratch image and `diskdefs` into a working direc
 
 ## Physical Pi 3B or 3B+ check
 
-Copy the contents of build/boot to the root of a spare FAT32 microSD card. Use the files directly, without a parent boot folder. Power off before connecting a 3.3 V TTL USB serial adapter. Connect GPIO14 TX (physical pin 8) to adapter RX, GPIO15 RX (pin 10) to adapter TX, and common ground (pin 6). Leave adapter power disconnected. Use UART0 PL011 at 115200 baud, 8N1, with no flow control. Disable local echo in the serial terminal. Start capture before power-on, for example with `screen /dev/ttyUSB0 115200`.
+Run `make release` and `make verify` to prepare a versioned local SD kit in `build/releases`. The kit includes populated A–D images and the native applications. Follow its `INSTALL.md` for the spare-card and cold-boot checks. `make verify RELEASE_DIR=/path/to/kit` checks a specific pristine kit. Run `make qemu-release` to test a disposable copy of the staged SD files. [Release test matrix](docs/release-matrix.md)
+
+For UART capture, power off before connecting a 3.3 V TTL USB serial adapter. Connect GPIO14 TX (physical pin 8) to adapter RX, GPIO15 RX (pin 10) to adapter TX, and common ground (pin 6). Leave adapter power disconnected. Use UART0 PL011 at 115200 baud, 8N1, with no flow control. Disable local echo in the serial terminal. Start capture before power-on, for example with `screen /dev/ttyUSB0 115200`.
 
 The USB keyboard defaults to US QWERTY. To change it, edit `cmdline.txt` in the root of the microSD card and reboot. Use `keymap=FR` for French AZERTY or `keymap=UK` for UK QWERTY. Keep any other options on the same line, separated by spaces. On an existing card, `keymap=US` also selects US QWERTY with the previous Circle kernel.
 
@@ -62,4 +64,4 @@ Confirm the build ID, board and memory followed by READY and the four storage di
 
 ## Distribution
 
-Project code is GPL-3.0-or-later. See LICENSE and the original notices in the complete Circle source archive. Raspberry Pi firmware is separately licensed under vendor/firmware/LICENCE.broadcom. The locally supplied CP/M-M3 archive and linked local build contain separately copyrighted material. Preserve the upstream notices and verify redistribution rights before sharing a linked image. Prebuilt contains the historical 0.2 kernel, symbols, map and captured serial log.
+Use `make release-source` to stage the source distribution and its local assembly instructions. It excludes the CP/M-M3 archive, linked binaries, firmware binaries, disk images and the historical prebuilt snapshot. Keep the bootable local SD kit separate. [Source notices and assembly instructions](docs/release-sources.md)

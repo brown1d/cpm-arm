@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Boot the exact staged kernel and images, edit and copy a note, then cold-boot."""
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from disks import DRIVES, record_data
+from project import IMAGE, digest, require
+from qemu import BOOT_END, CCP_PROMPT, regression
+from qemu_ccp import run_commands
+from qemu_storage import make_card, mtools
+from qemu_utilities import ask
+from release import SD_BOOT, extract, names_on_disk, release_path, verify_release
+
+
+def main(argument):
+    root = release_path(argument)
+    info = verify_release(root)
+    version = info["build_id"]
+    sd = root / "SD"
+    images = {name: sd / "DISKS" / name for name in DRIVES.values()}
+    evidence = Path("build/release-evidence") / root.name
+    evidence.mkdir(parents=True, exist_ok=True)
+    note = f"Release persistence check {version}.\r\n".encode("ascii")
+
+    with tempfile.TemporaryDirectory(dir="build") as temporary:
+        work = Path(temporary)
+        card = work / "card.img"
+        make_card(card, images, config=sd / "CPM.INI")
+        for name in SD_BOOT:
+            mtools("mcopy", "-i", card, sd / name, "::/")
+        before = {name: digest(path) for name, path in images.items()}
+        names_a = names_on_disk(root, images[DRIVES["A"]])
+        names_b = names_on_disk(root, images[DRIVES["B"]])
+        readme = extract(root, images[DRIVES["A"]], "README.TXT", work / "readme").partition(b"\x1a")[0]
+
+        def dialogue(proc, selector, transcript):
+            run_commands(proc, selector, transcript, names_a, names_b, readme)
+
+            def send(text, expected, prompt=CCP_PROMPT):
+                ask(proc, selector, transcript, text, expected, prompt)
+
+            send(b"HELLO DAVID\r", b"Hello, DAVID\r\n")
+            send(b"HELLO DAVID\r", b"Hello, DAVID\r\n")
+            send(b"THUMB DAVID\r", b"Hello, DAVID\r\n")
+            send(b"BIOSTEST\r", b"\r\nB\r\nA>")
+            send(b"ABITEST PROBE.DAT SECOND.DAT\r", b"ABI OK\r\n")
+            send(b"ED C:NOTE.TXT\r", b"\r\n*", b"*")
+            send(b"I\r", b"I\r\n", b"I\r\n")
+            send(note + b"\x1a", note, b"*")
+            send(b"E\r", b"ED: saved and synced")
+            send(b"PIP D:NOTE.TXT=C:NOTE.TXT\r", b"PIP: copied and synced")
+            send(b"TYPE D:NOTE.TXT\r", note)
+            send(b"SYNC\r", b"SYNC: media synced")
+            require(transcript.count(BOOT_END) == 1, "unexpected reset before cold boot")
+
+        def cold(proc, selector, transcript):
+            ask(proc, selector, transcript, b"TYPE D:NOTE.TXT\r", note)
+
+        regression("ccp", card=card, log=evidence / "uart.log", dialogue=dialogue,
+                   kernel=sd / IMAGE, identifier=version)
+        regression("ccp", card=card, log=evidence / "cold-uart.log", dialogue=cold,
+                   kernel=sd / IMAGE, identifier=version)
+
+        after = {}
+        for drive, name in DRIVES.items():
+            copied = work / name
+            mtools("mcopy", "-i", card, f"::/DISKS/{name}", copied)
+            after[name] = digest(copied)
+            if drive in "CD":
+                actual = extract(root, copied, "NOTE.TXT", work / f"{drive}-note")
+                require(actual == record_data(note), f"independent note comparison failed on {drive}")
+            else:
+                require(after[name] == before[name], f"unexpected write to drive {drive}")
+
+    require(verify_release(root) == info, "staged release changed during the test")
+    summary = {"release": root.name, "build_id": version, "board": "QEMU raspi3b",
+               "qemu": subprocess.check_output(["qemu-system-aarch64", "--version"], text=True).splitlines()[0],
+               "kernel_sha256": digest(sd / IMAGE), "initial_image_sha256": before, "final_image_sha256": after,
+               "note": note.decode("ascii").strip(), "result": "pass"}
+    (evidence / "result.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="ascii")
+    print(f"PASS released image cold-boot persistence and independent note comparison: {evidence}")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1] if len(sys.argv) > 1 else None)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        raise SystemExit(str(error)) from None

@@ -1,0 +1,32 @@
+# CP/M-ARM local SD kit
+
+This kit boots the native 32-bit ARM port directly on a Raspberry Pi 3B or 3B+. `BUILD.json` identifies the exact kernel build and upstream revisions. `SHA256SUMS` lists the initial contents, including the four CP/M disk images. [Source notices](notices/SOURCES.md)
+
+## Prepare a spare microSD card
+
+From the project checkout, run `make release` and `make verify`. The build prints the path to the versioned kit in `build/releases`. Use a spare card with an empty FAT32 boot volume. Back up your working card separately and keep the originals of your CP/M images.
+
+Copy the **contents** of the kit's `SD` folder to the root of the spare volume. The root should contain `config.txt`, `cmdline.txt`, `kernel8-32.img`, the firmware files, `CPM.INI` and `DISKS`. Keep the kit as an unchanged verification copy. The make targets operate on local build files.
+
+Before first boot, verify the copied SD files on macOS with the following commands. Set the two paths to the actual kit and spare volume.
+
+```sh
+kit="/absolute/path/to/versioned-kit"
+card="/Volumes/your-spare-card"
+sed -n 's|  SD/|  |p' "$kit/SHA256SUMS" | (cd "$card" && shasum -a 256 -c -)
+```
+
+Eject the card before removing it. The default USB keyboard layout is US QWERTY. For a different supported layout, edit `cmdline.txt` on the card after verifying the pristine copy, then record that change with the test evidence. [AArch32 ABI](docs/arm-abi.md)
+
+## Hardware acceptance
+
+With the Pi powered off, connect a 3.3 V TTL USB serial adapter for the capture and serial-only run. Connect Pi GPIO14 TX (pin 8) to adapter RX, GPIO15 RX (pin 10) to adapter TX, and pin 6 to ground. Leave the adapter power pin disconnected. Open the host's adapter device at 115200 baud, 8N1, with flow control and local echo off. Start logging before powering on. [Raspberry Pi UART pinout and voltage](https://www.raspberrypi.com/documentation/computers/configuration.html#configure-uarts)
+
+1. On the powered-off Pi, connect HDMI and a USB keyboard. Record the board model, build ID, card image hashes and the startup diagnostics through `A>`.
+2. Run `DIR`, `TYPE README.TXT`, `B:`, `DIR`, then `A:`. Test `TYPE ABSENT.TXT` and an unknown command, then press Ctrl-C at an empty prompt to warm-boot. Check that the CCP returns without a new board startup banner.
+3. Run `HELLO DAVID` twice. Each run should print `Hello, DAVID` and return to `A>`. Also run `THUMB DAVID`, `BIOSTEST` and `ABITEST PROBE.DAT SECOND.DAT`. Look for the greeting, a single `B` and `ABI OK`, respectively.
+4. Follow the ED/PIP walkthrough to create a unique line in `C:NOTE.TXT`, reopen it in ED, copy it with `PIP D:NOTE.TXT=C:NOTE.TXT` and run `TYPE D:NOTE.TXT`. Enter `SYNC` and wait for `SYNC: media synced`. [ED and PIP walkthrough](docs/utilities.md)
+5. Switch off power, then turn the Pi on again. Run `TYPE D:NOTE.TXT` and compare the line. Record the cold-boot transcript. After another sync, power off and repeat via UART with HDMI and the USB keyboard disconnected.
+6. After the last confirmed sync, power off and inspect the card on the host. From the kit directory, use cpmtools with `-f cpm-arm`, the kit's `diskdefs`, and the absolute paths to the card's `USER.DSK` and `DEV.DSK`. Extract `0:NOTE.TXT` from each with `cpmcp` and compare the complete logical records with `cmp`. Record the card's disk image SHA-256 hashes again. The original kit hashes remain the baseline.
+
+Keep the Pi model, build ID, initial and final image SHA-256 values, the unique line, the commands, and separate HDMI/USB and serial-only transcripts alongside the [compatibility matrix](docs/release-matrix.md). `make qemu-release` records a separate headless test on a disposable copy of the kit.
