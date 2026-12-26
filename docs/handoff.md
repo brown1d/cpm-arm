@@ -1,4 +1,4 @@
-# Local handoff after phase 03
+# Local handoff after phase 04
 
 The user wants to develop a self-booting CP/M system for Raspberry Pi 3B/3B+ in local Codex on a Mac. The long-term goal is a direct A> prompt, native ARM programs and CP/M-80 compatibility. Use QEMU throughout. GitHub was considered and then dropped in favor of local Git. No remote or credentials are needed.
 
@@ -12,10 +12,15 @@ Circle initializes the Pi 3 in 32-bit mode. Register CDeviceNameService before i
 
 1. Confirm the checkout, Git status and project instructions. On Apple Silicon use `make clean` when upgrading, then `make doctor` and `make -j6 test qemu`. The Makefile now selects Apple Clang and Homebrew GNU objcopy for the AArch64 stub. The kernel still uses GCC and G++ 16.2.0, and the original 0.2 rebuild notes are in docs/progress.md.
 2. Use `make qemu-interactive` for manual UART input. The portable interface is in bios/console.h. The Pi adapter provides USB keyboard input and mirrors output to UART and HDMI. Circle uses the BCM system timer on hardware and QEMU. The build applies checksum-verified patches to the extracted Circle source for key repeat and USB disconnect handling.
-3. Phase 04 is next. Define one disk geometry, derive the BIOS parameter block and cpmtools diskdefs, build the four image fixtures and verify them with cpmtools, including a multi-extent round-trip. Keep the phase 03 physical console checks pending until a Pi 3B or 3B+ run supplies a transcript.
+3. Run `make disks` and `make check-disks` for the generated fixtures and host checks. `tools/disks.py` defines the geometry and generates the native M3 DPB initializer, cpmtools diskdefs and four images under `build/disks`. The card paths are `/CPM.INI` and `/DISKS/*.DSK`. The INI has a `[drives]` section and absolute FAT paths. See docs/compatibility.md for compatibility evidence and the remaining reference-system tests.
+4. Phase 05 is next. Mount FAT32, read the generated drive map and implement bounds-checked 128-byte record I/O and flush. Reuse the generated geometry and distinguish a missing system disk from missing optional drives. Physical phase 03 console checks remain pending.
 
-## Proposed architecture after phase 03
+## Disk and program architecture
 
 Keep FAT32 below a virtual disk interface. Start with four 8 MiB disk images A through D and a proposed 16 MiB transient program area. Use the audited C sources for BIOS integration, BDOS and CCP porting where feasible. Reserve .ARM for native programs and .COM for later Z80 emulation. M3 .com files in the upstream tree may be native M3 binaries. The first operating milestone includes DIR, TYPE, a native hello program, ED, PIP and persistence after sync and cold boot. Extra disks, RAM disk, networking and Z80 guest compatibility follow later.
+
+## Compatibility acceptance
+
+The roadmap requires evidence for common BDOS semantics, numbered BIOS services, disk interoperability and native assembly tests on ARM, CP/M-80 2.2 and CP/M-68K 1.x. The proposed ARM ABI preserves the CP/M-M3 base-page BDOS pointer at offset 0x28 and the ARM register calling convention. See docs/compatibility.md for the interface details, HELLO and BIOSTEST examples, and the test matrix. The Pi Z80 guest remains a later milestone. Native CP/M assembly execution and historical reference-system runs remain pending.
 
 This is a summary of the engineering conversation, not a verbatim transcript. The original chat remains the reference for earlier discussion.

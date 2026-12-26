@@ -11,7 +11,7 @@ AARCH64_AS ?= aarch64-linux-gnu-as
 AARCH64_OBJCOPY ?= aarch64-linux-gnu-objcopy
 endif
 
-.PHONY: all doctor audit kernel bootdir check test qemu qemu-boot qemu-console qemu-interactive clean
+.PHONY: all doctor audit kernel bootdir check disks check-disks test qemu qemu-boot qemu-console qemu-interactive clean
 all: test qemu
 doctor:
 	$(PY) tools/project.py doctor "$(AARCH64_AS)" "$(AARCH64_OBJCOPY)"
@@ -26,6 +26,10 @@ bootdir: kernel
 	$(PY) tools/project.py stage
 check:
 	$(PY) tools/project.py check
+disks:
+	$(PY) tools/disks.py generate
+check-disks: disks
+	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/disks.py verify
 build/test-console: tests/test_console.c bios/console_core.c bios/console.h bios/console_backend.h apps/console_echo.c apps/console_echo.h
 	mkdir -p build
 	$(CC) -std=c99 -Wall -Wextra -Werror tests/test_console.c bios/console_core.c apps/console_echo.c -o $@

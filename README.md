@@ -1,6 +1,6 @@
 # CP/M-ARM | Raspberry Pi 3 console bring-up
 
-The current kernel boots Circle in AArch32, reports the board and memory over UART, then starts a temporary echo console. It accepts USB keyboard and UART input and mirrors output to HDMI when a framebuffer is available. The CP/M command processor comes later.
+CP/M-ARM is being developed as a native 32-bit ARM port of CP/M for bare-metal Raspberry Pi 3, descended from Digital Research CP/M-68K through CP/M-M3. The current kernel boots Circle in AArch32, reports the board and memory over UART, then starts a temporary echo console. The repository also generates CP/M disk fixtures. On-target disk access, BDOS, CCP and native application execution are upcoming phases.
 
 ## Rebuild and run
 
@@ -19,6 +19,14 @@ The QEMU tests select raspi3b under qemu-system-aarch64. The EL3 stub parks seco
 Run `make qemu-interactive` from a terminal to try the UART console. At `Echo console`, type a line, correct it with Backspace, press Enter, and try Ctrl-C. To exit QEMU, press Ctrl-A followed by X. The echo example accepts up to 63 printable characters per line and ignores other control characters. The C console API in bios/console.h reports input status, reads bytes, and writes bytes. It normalizes CR, LF and CRLF to CR and DEL to backspace. Output bytes pass through as supplied.
 
 Use make check to inspect the staged files without regenerating them. make clean removes generated build outputs. Optional make audit retrieves the checksum-pinned CP/M-M3 archive from GitHub and verifies the source inventory. It can also use a locally supplied vendor/cpm-m3.tgz. See docs/progress.md.
+
+## CP/M disk fixtures
+
+Run `make disks` to generate four raw 8 MiB images in `build/disks/DISKS` and their drive map in `build/disks/CPM.INI`. Copy that directory and INI file to the card root when testing disk support in a later phase. The generator preserves differing existing files. Use a copy of an image for write tests and keep working disks outside the disposable build tree.
+
+Run `make check-disks` with cpmtools on PATH or in `deps/cpmtools/bin`. The check lists and extracts all five seed files and verifies a multi-extent binary round-trip on a scratch copy. The tested macOS and Linux builds use upstream cpmtools 2.23 with its POSIX device backend. The generated `build/disks/diskdefs` lets cpmtools identify the format as `cpm-arm`. Run the tools from that directory because cpmtools reads the local diskdefs file. The generated `disk_geometry.h` contains the constants and initializer for the CP/M-M3 disk parameter block.
+
+For cross-host testing, copy a scratch image and `diskdefs` into a working directory on each host. On the first host, use `cpmcp -f cpm-arm exchange.dsk source.bin 0:SOURCE.BIN`. Move the raw image to the second host, use `cpmls -f cpm-arm exchange.dsk` and `cpmcp -f cpm-arm exchange.dsk 0:SOURCE.BIN extracted.bin`, then compare the two binaries. Add a second binary there and return the image for the reciprocal check. Use binary files whose sizes are multiples of 128 bytes so the comparison covers exactly the same CP/M records. See [the compatibility plan](docs/compatibility.md) for the later reference-system tests.
 
 ## Physical Pi 3B or 3B+ check
 
