@@ -9,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from disks import DRIVES, DR_IMAGE, OUTPUT, image_bytes, seeds
+from disks import DRIVES, OUTPUT, generate_dr, image_bytes, seeds
 from project import BOOT, validate
 from qemu import qemu_command, read_until, regression
 from qemu_storage import make_card
@@ -109,7 +109,7 @@ def main(mode):
         work = Path(tmp)
         card = work / "card.img"
         if mode in ("interactive", "dr-interactive"):
-            make_card(card, {**fixtures, DRIVES["A"]: DR_IMAGE})
+            make_card(card, {**fixtures, DRIVES["A"]: generate_dr()})
             return subprocess.call(qemu_command("mon:stdio") +
                                    ["-drive", f"if=sd,format=raw,file={card}"])
 

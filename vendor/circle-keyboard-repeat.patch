@@ -1,25 +1,52 @@
 --- a/lib/input/keyboardbehaviour.cpp
 +++ b/lib/input/keyboardbehaviour.cpp
-@@ -19,7 +19,8 @@
- //
- #include <circle/input/keyboardbehaviour.h>
+@@ -20,0 +21 @@
 +#include <circle/synchronize.h>
- #include <assert.h>
- 
+@@ -23 +24 @@
 -//#define REPEAT_ENABLE
 +#define REPEAT_ENABLE
- 
- #define REPEAT_DELAY		MSEC2HZ (400)
-@@ -38,4 +39,12 @@
- CKeyboardBehaviour::~CKeyboardBehaviour (void)
- {
+@@ -39,0 +41,10 @@
 +	// A keyboard can be unplugged while its repeat timer is still armed.
 +	EnterCritical (IRQ_LEVEL);
 +	if (m_hTimer != 0)
 +	{
-+		CTimer::Get ()->CancelKernelTimer (m_hTimer);
++		TKernelTimerHandle hTimer = m_hTimer;
++		m_hTimer = 0;
++		CTimer::Get ()->CancelKernelTimer (hTimer);
 +	}
 +	LeaveCritical ();
 +
- 	m_pKeyPressedHandler = 0;
- 	m_pSelectConsoleHandler = 0;
+@@ -134,4 +144,0 @@
+-			m_ucLastKeyCode = ucKeyCode;
+-
+-			GenerateKeyEvent (ucKeyCode);
+-
+@@ -141 +148,3 @@
+-				CTimer::Get ()->CancelKernelTimer (m_hTimer);
++				TKernelTimerHandle hTimer = m_hTimer;
++				m_hTimer = 0;
++				CTimer::Get ()->CancelKernelTimer (hTimer);
+@@ -142,0 +152,3 @@
++#endif
++			m_ucLastKeyCode = ucKeyCode;
++			GenerateKeyEvent (ucKeyCode);
+@@ -143,0 +156 @@
++#ifdef REPEAT_ENABLE
+@@ -162,0 +176 @@
++			m_ucLastKeyCode = 0;
+@@ -165 +179 @@
+-				CTimer::Get ()->CancelKernelTimer (m_hTimer);
++				TKernelTimerHandle hTimer = m_hTimer;
+@@ -166,0 +181 @@
++				CTimer::Get ()->CancelKernelTimer (hTimer);
+@@ -168,2 +182,0 @@
+-
+-			m_ucLastKeyCode = 0;
+@@ -176 +189,6 @@
+-	assert (hTimer == m_hTimer);
++	// A canceled or replaced timer no longer owns the repeat state.
++	if (hTimer != m_hTimer)
++	{
++		return;
++	}
++	m_hTimer = 0;

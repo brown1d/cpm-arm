@@ -90,9 +90,17 @@ Add make release to assemble a versioned SD-card directory, checksums, configura
 
 ## Next milestone
 
-Phases 11–18 build the native development toolchain, starting with ASARM, LOARM and ARARM. [Native development tools roadmap](native-tools-plan.md)
+Phases 11–13 deliver [ASARM, LOARM and ARARM](native-tools.md), verified on QEMU and against GNU Arm binutils. Phase 14 adds SIZEARM, followed by RELOC, DDT-ARM, CLIB and CC. [Native development tools roadmap](native-tools-plan.md)
 
 The guest compatibility track adds a Z80 execution environment with separate 64 KiB guest memory, CP/M-80 BDOS translation and .COM loading. Begin with a console program and cross-drive file test, then compare the same unmodified assembly binaries against the independent CP/M-80 reference. A native 68000 guest execution environment and its binary tests may follow separately.
+
+## Additional features
+
+[Feature roadmap](feature-plan.md): FEAT-01 (configurable multi-emulation console, default 80x25), FEAT-02 (resident break monitor and disk swapping), and FEAT-03 (hot-pluggable USB disk images). These are independently reviewable feature workstreams alongside the native development tools.
+
+## Defect tracking
+
+[Bug register](bugs.md) tracks open defects independently of numbered tasks and features.
 
 ## Starting references
 

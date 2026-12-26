@@ -42,6 +42,7 @@ void reset_drives(unsigned mask);
 bool read_command(char *text, size_t capacity);
 void print_hex(uint32_t value, unsigned digits);
 void dump_line(uint32_t address, const unsigned char *bytes, size_t count);
+bool rename_file(const struct file_name *from, const struct file_name *to);
 const char *stage_file(const struct file_name *target, struct fcb *stage);
 const char *write_error(unsigned status);
 const char *finish_file(struct fcb *stage, const struct file_name *target,

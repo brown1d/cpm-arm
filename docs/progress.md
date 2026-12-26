@@ -193,3 +193,48 @@ The verified kit is `build/releases/cpm-arm-local-p10-938fcbaf0811-eea9625fb8f8`
 ## Native development tools planning
 
 Added docs/native-tools-plan.md and linked it from docs/plan.md and README.md. Phases 11–13 start with ASARM, LOARM and ARARM. The plan specifies ELF32 ARM relocatable objects, the existing version 1 executable output and ordinary archives, with GNU Arm binutils as an interoperability check. It sequences SIZEARM, RELOC, DDT-ARM, CLIB and CC afterward and gives each phase a native workflow and acceptance gate.
+
+## Additional feature planning
+
+Added docs/feature-plan.md for FEAT-01 (80x25 HDMI text console with switchable VT102, VT52, VT320 and ADM-3A emulations), FEAT-02 (resident configurable-break monitor, CP/M-call entry, memory inspection and safe disk swaps), and FEAT-03 (hot-pluggable USB FAT32 volumes containing CP/M disk images). Linked the new track from docs/plan.md, docs/handoff.md and README.md without renumbering the native toolchain phases. The plan proposes versioned extensions through BDOS 50, keeps the historical interfaces unchanged, coordinates the monitor context mechanism with DDT-ARM, and requires fresh BDOS login state after media changes. Proposed defaults and commands are not implemented.
+
+Ran `git diff --check` and reviewed the documentation links and feature identifiers. Documentation-only update; no new kernel, build, QEMU or physical tests were run. All three feature acceptance gates remain pending. Existing local toolchain work was left intact.
+
+### FEAT-01 configuration refinement
+
+Updated docs/feature-plan.md to define independent terminal personality, columns and rows in an optional CPM.INI [console] section, with defaults VT102 and 80x25. Added backward-compatible parsing, validation/fallback, unchanged geometry on mode switches and cross-geometry acceptance tests. Ran `git diff --check`; documentation only, implementation and hardware checks remain pending.
+
+## BUG-01 — Reported stuck ENTER repeat
+
+Added docs/bugs.md and linked it from README.md, docs/plan.md and docs/handoff.md. Recorded the intermittent ENTER repetition until another key is pressed, proposed investigation and regression/physical acceptance criteria. Root cause and affected hardware/build are unconfirmed. Ran `git diff --check`; documentation only, no fix or reproduction tests performed.
+
+## 11–13 — Native development tools
+
+- Phase 11 added `apps/toolchain/asarm.c` and the shared BDOS and ELF support in `common.*` and `elf.*`. The native assembler handles the documented A32 subset and writes GNU-readable ARM EABI5 ELF objects. The test compared initialized section bytes, sizes, alignments, global symbols and relocations with GNU `as`. GNU `ld` consumed the target objects both in a relocatable link and in a final executable link.
+- Phase 12 added `apps/toolchain/loarm.c`. The linker writes version 1 native images and text maps and stages both outputs before publication. CP/M-ARM assembled, linked and ran the two-object-plus-helper demo on QEMU with all-native and mixed native/GNU inputs. Normal ARM return and BDOS 0 both returned to the CCP. The suite rejected missing and duplicate symbols, stack overlap, branch overflow, Thumb and a VFP argument convention. The failed replacement left the previous executable runnable.
+- Phase 13 added `apps/toolchain/ararm.c` and `archive.*`. ARARM emitted deterministic GNU-indexed archives. GNU-created archives were consumed on target, and GNU `ar` and `nm` checked target archives and exact member bytes. Target extraction was checked independently with cpmtools. The linked client resolved a dependency across two libraries and excluded an unused object. A malformed archive, a full destination and a write-protected drive produced errors. A second-stage link failure preserved both original outputs and left no temporary file.
+- Updated the Makefile, shared utility rename service, disk generator, QEMU suite and release staging/verification. The tools and demonstration sources are now in the default disposable QEMU disk and local SD kit. `BUILD.json` identifies the toolchain package with `native_toolchain: 1`. [Commands, format scope and resource limits](native-tools.md)
+
+Ran `make -j4 test qemu qemu-storage qemu-ccp qemu-native qemu-utilities qemu-toolchain check-disks`, `make qemu-toolchain dr-disk`, `make release verify qemu-release`, and `git diff --check` successfully on Apple Silicon macOS. The host baseline was GCC 16.2.0, GNU Arm binutils 2.47.20260726 and QEMU 11.1.2 on the Pi 3B target. The toolchain UART transcripts are `build/toolchain-uart.log` and `build/toolchain-full-uart.log`. GNU inspection reports are `build/toolchain-*-readelf.log` and `build/toolchain-*-objdump.log`.
+
+The verified kit is `build/releases/cpm-arm-local-p10-ff0b787f1e09-7b75af140fc1`. Its QEMU boot and cold-boot transcripts and image hashes are recorded under `build/release-evidence/cpm-arm-local-p10-ff0b787f1e09-7b75af140fc1`. The QEMU release test built and ran the demo on the staged kit, then ran the same executable after a cold boot. Verification also passed for the older `p10-938fcbaf0811-eea9625fb8f8` kit.
+
+Physical Pi 3B/3B+ execution, SD write persistence and the HDMI/USB and serial-only checks are pending. Next numbered phase is SIZEARM.
+
+## Phase 17 — Shared native and GNU cross-development CLIB planning
+
+Expanded docs/native-tools-plan.md for a common CP/M-target CLIB.A, CRT0.O and headers, native and GNU linking, standalone macOS/Linux/Docker SDK, existing historical BDOS ABI, GNU/native archive and object exchange, compiler helper coverage and executable validation. Distinguished the phase 17 GCC bootstrap from phase 18 native C compilation and kept one target runtime rather than a host-native libc. Updated docs/plan.md, docs/handoff.md and README.md. Ran `git diff --check`; documentation-only change, all new acceptance checks pending.
+
+## Phase 18 — Existing compiler port planning
+
+Updated docs/native-tools-plan.md to require a port of an existing C compiler, with TinyCC the preferred candidate and no new frontend/backend. Added upstream pin/license and footprint audit, GCC bootstrap, CP/M CLIB and 8.3 file adaptation, native ELF object output, LOARM/GNU interoperability, native CLIB recompilation and a follow-on self-hosting gate. Linked the refined plan from README.md, docs/plan.md and docs/handoff.md. Ran `git diff --check`; no compiler sources fetched or ported, no implementation tests performed. Candidate selection/acceptance remains pending.
+
+## BUG-01 — USB keyboard repeat fix
+
+On the previous keyboard code and build `p10-ff0b787f1e09`, ordinary QEMU USB ENTER taps and hold/release worked. A host harness using the actual Circle HID completion, report decoding and repeat callbacks reproduced a stuck ENTER after a recoverable USB report error and after 50 consecutive errors stopped polling. In both cases the old repeat timer kept delivering new carriage returns after the last valid report. The recoverable case left the USB endpoint polling, so another valid report could clear the old state. The source of the original physical report remains unconfirmed.
+
+Updated `vendor/circle-keyboard-repeat.patch` and added `vendor/circle-hid-report-failure.patch` and `vendor/circle-keyboard-release.patch`. Circle reports loss of the last valid key state on transport failure or failed request resubmission. The keyboard processes the event as an all-keys-up report, and the repeat timer discards callbacks for retired handles. Frame overruns still allow normal repeat. Updated `tools/project.py` with verified hashes and support for migrating the previous checksum-verified repeat patch.
+
+Added `tests/keyboard/`, `tools/qemu_keyboard.py` and the Make targets `test-keyboard` and `qemu-keyboard`. The host run passed 100 simulated ENTER taps, held ENTER, keypad ENTER, handover to a printable key, stale timer callbacks, recoverable and terminal HID faults, failed resubmission and removal. The QEMU 11.1.2 raspi3b run passed USB ENTER taps, held ENTER and printable repeat, silence after release and unplug/reconnect while ENTER was held. The serial capture is `build/keyboard-uart.log`. `make -j4 test qemu qemu-keyboard qemu-ccp qemu-native qemu-utilities qemu-toolchain` passed, as did a pristine reapplication of all pinned Circle patches and `git diff --check`.
+
+`make release verify qemu-release` staged and cold-boot tested `build/releases/cpm-arm-local-p10-ee3ba6c2b5e2-2dd6d72be6a5`. Build `p10-ee3ba6c2b5e2` has kernel SHA-256 `636644a50e09f00caeccc1fff6adffb9da2103edb18cc04af1aadda26598fded`. The 100-tap and hold/release checks on the original Pi and keyboard, with idle and active CCP, remain pending. BUG-01 stays open until hardware verification.

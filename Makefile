@@ -114,7 +114,19 @@ build/test-record-disk: tests/test_record_disk.c bios/record_disk.c bios/record_
 	$(CC) -std=c99 -Wall -Wextra -Werror -Ibuild/disks tests/test_record_disk.c bios/record_disk.c tools/host_disk.c -o $@
 build/test-m3-bios: tests/test_m3_bios.c tests/bios_probe.c tests/bios_probe.h bios/m3_bios.c bios/m3_bios.h bios/console_core.c bios/console.h bios/console_backend.h bios/record_disk.c bios/record_disk.h tools/host_disk.c tools/host_disk.h build/disks/disk_geometry.h
 	$(CC) -std=c11 -Wall -Wextra -Werror -Ibuild/disks tests/test_m3_bios.c tests/bios_probe.c bios/m3_bios.c bios/console_core.c bios/record_disk.c tools/host_disk.c -o $@
-test: bootdir build/test-console build/test-record-disk build/test-m3-bios
+KEYBOARD_SOURCES = deps/circle/lib/input/keyboardbehaviour.cpp \
+                   deps/circle/lib/usb/usbhiddevice.cpp deps/circle/lib/usb/usbkeyboard.cpp
+KEYBOARD_PATCHES = vendor/circle-keyboard-repeat.patch vendor/circle-hid-report-failure.patch \
+                   vendor/circle-keyboard-release.patch
+build/test-keyboard: tests/keyboard/repeat.cpp tests/keyboard/circle_host.h $(KEYBOARD_PATCHES) | bootdir
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -Wno-unused-parameter \
+		-include tests/keyboard/circle_host.h -idirafter deps/circle/include $< $(KEYBOARD_SOURCES) -o $@
+.PHONY: test-keyboard qemu-keyboard
+test-keyboard: build/test-keyboard
+	./build/test-keyboard
+qemu-keyboard: bootdir build/entry.bin
+	$(PY) tools/qemu_keyboard.py
+test: bootdir build/test-console build/test-record-disk build/test-m3-bios test-keyboard
 	$(PY) -m unittest discover -s tests -v
 	./build/test-console
 build/entry.bin: tests/entry.S
@@ -129,7 +141,7 @@ qemu-storage: bootdir build/entry.bin disks
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_storage.py
 qemu-ccp: bootdir build/entry.bin disks
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_ccp.py ccp
-qemu-interactive: bootdir build/entry.bin disks dr-disk
+qemu-interactive: bootdir build/entry.bin disks apps
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_ccp.py interactive
 qemu-dr-interactive: qemu-interactive
 qemu-native: bootdir build/entry.bin disks apps build/apps/ABITEST.ARM
@@ -153,3 +165,19 @@ clean:
 	@if test -f deps/circle/Rules.mk; then set -e; \
 		for dir in platform/pi3 $(CIRCLE_LIB_DIRS); do $(MAKE) -C "$$dir" clean $(TARGET_FLAGS); done; fi
 	rm -f platform/pi3/build_id.h
+
+NATIVE_TOOLS = ASARM.ARM LOARM.ARM ARARM.ARM
+.PHONY: native-tools qemu-toolchain
+native-tools: $(addprefix build/apps/,$(NATIVE_TOOLS))
+apps: native-tools
+build/toolchain/%.o: apps/toolchain/%.c $(wildcard apps/toolchain/*.h) apps/arm/utility.h cpm/arm_abi.h
+	@mkdir -p $(@D)
+	arm-none-eabi-gcc -mcpu=cortex-a53 -marm -Os -std=c11 -Wall -Wextra -Werror -ffreestanding -ffunction-sections -fdata-sections -c $< -o $@
+build/apps/ASARM.ARM: build/toolchain/asarm.o
+build/apps/LOARM.ARM: build/toolchain/loarm.o build/toolchain/archive.o
+build/apps/ARARM.ARM: build/toolchain/ararm.o build/toolchain/archive.o
+$(addprefix build/apps/,$(NATIVE_TOOLS)): build/toolchain/common.o build/toolchain/elf.o build/apps/start.o build/apps/utility.o apps/arm/image.ld
+	arm-none-eabi-ld --no-warn-rwx-segments --gc-sections -T apps/arm/image.ld $(filter %.o,$^) -o $@.elf
+	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
+qemu-toolchain: bootdir build/entry.bin disks native-tools build/apps/SYNC.ARM
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_toolchain.py

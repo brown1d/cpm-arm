@@ -26,6 +26,7 @@ def main(argument):
     evidence.mkdir(parents=True, exist_ok=True)
     note = f"Release persistence check {version}.\r\n".encode("ascii")
     digital_research = info.get("utility_set") == DR_UTILITY_SET
+    native_toolchain = info.get("native_toolchain")
     if digital_research:
         note = note.upper()
 
@@ -73,11 +74,20 @@ def main(argument):
             if digital_research:
                 send(b"PIP D:LOWER.TXT=C:NOTE.TXT[L]\r", CCP_PROMPT)
                 send(b"TYPE D:LOWER.TXT\r", note.lower())
+            if native_toolchain:
+                send(b"ASARM DEVHELLO.S C:HELLO.O\r", b"object saved and synced")
+                send(b"ASARM PRINT.S C:PRINT.O\r", b"object saved and synced")
+                send(b"ASARM MORE.S C:MORE.O\r", b"object saved and synced")
+                send(b"ARARM R C:DEMO.A C:PRINT.O C:MORE.O\r", b"archive synced")
+                send(b"LOARM C:DEMO.ARM=C:HELLO.O,C:DEMO.A\r", b"executable and map synced")
+                send(b"C:DEMO DAVID\r", b"Hello, DAVID")
             send(b"SYNC\r", b"SYNC: media synced")
             require(transcript.count(BOOT_END) == 1, "unexpected reset before cold boot")
 
         def cold(proc, selector, transcript):
             ask(proc, selector, transcript, b"TYPE D:NOTE.TXT\r", note)
+            if native_toolchain:
+                ask(proc, selector, transcript, b"C:DEMO DAVID\r", b"Hello, DAVID")
 
         regression("ccp", card=card, log=evidence / "uart.log", dialogue=dialogue,
                    kernel=sd / IMAGE, identifier=version)
@@ -102,6 +112,7 @@ def main(argument):
     summary = {"release": root.name, "build_id": version, "board": "QEMU raspi3b",
                "qemu": subprocess.check_output(["qemu-system-aarch64", "--version"], text=True).splitlines()[0],
                "utility_set": info.get("utility_set", "phase09"),
+               "native_toolchain": native_toolchain,
                "kernel_sha256": digest(sd / IMAGE), "initial_image_sha256": before, "final_image_sha256": after,
                "note": note.decode("ascii").strip(), "result": "pass"}
     (evidence / "result.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="ascii")

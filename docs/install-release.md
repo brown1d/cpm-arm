@@ -8,7 +8,7 @@ From the project checkout, run `make release` and `make verify`. The build print
 
 Copy the **contents** of the kit's `SD` folder to the root of the spare volume. The root should contain `config.txt`, `cmdline.txt`, `kernel8-32.img`, the firmware files, `CPM.INI` and `DISKS`. Keep the kit as an unchanged verification copy. The make targets operate on local build files.
 
-Drive A comes with Digital Research ED, PIP and STAT, plus the CP/M-ARM DUMP, COPY, DDT-ARM and SYNC utilities. The release verifier checks all of them against the application hashes in `BUILD.json`.
+Drive A comes with Digital Research ED, PIP and STAT, plus the CP/M-ARM DUMP, COPY, DDT-ARM and SYNC utilities. Drive A also includes ASARM, LOARM and ARARM and the assembly source for the CCP demo. The release verifier checks the applications against the hashes in `BUILD.json`. [Build and run the demo](docs/native-tools.md)
 
 Before first boot, verify the copied SD files on macOS with the following commands. Set the two paths to the actual kit and spare volume.
 
@@ -34,3 +34,5 @@ With the Pi powered off, connect a 3.3 V TTL USB serial adapter for the capture 
 Keep the Pi model, build ID, initial and final image SHA-256 values, the unique line, the commands, and separate HDMI/USB and serial-only transcripts alongside the [compatibility matrix](docs/release-matrix.md). `make qemu-release` records a separate headless test on a disposable copy of the kit.
 
 To check the other installed utilities, run `STAT A:`, `DUMP README.TXT`, and `DDT HELLO.ARM` followed by `Q`. For a COPY prompt check, enter `COPY D:=C:` and answer `N`. A confirmed COPY replaces the entire destination disk image. [Commands and scope](docs/utilities.md#stat-dump-copy-and-ddt-arm)
+
+For phases 11–13, build and run the native demo on the spare card, enter `SYNC`, and run the rebuilt program again after the cold boot. Record the build ID and the CCP transcript. [Demo commands](docs/native-tools.md#build-and-run-from-the-ccp)

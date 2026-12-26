@@ -11,7 +11,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from disks import DEFAULT_APPS, DISKDEFS, DRIVES, IMAGE_BYTES, INI, image_bytes, record_data, seeds
+from disks import DEFAULT_APPS, DISKDEFS, DRIVES, IMAGE_BYTES, INI, NATIVE_SOURCES, NATIVE_TOOLS
+from disks import image_bytes, native_sources, record_data, seeds
 from project import ARCHIVES, BOOT, FIRMWARE, FW, GCC_VERSION, IMAGE, build_id, digest
 from project import require, validate, validate_boot_files
 
@@ -19,6 +20,9 @@ RELEASES = Path("build/releases")
 APPS = (*DEFAULT_APPS, "ABITEST.ARM")
 PHASE09_APPS = ("HELLO.ARM", "THUMB.ARM", "BIOSTEST.ARM", "ABITEST.ARM", "ED.ARM", "PIP.ARM", "SYNC.ARM")
 DR_UTILITY_SET = "digital-research"
+NATIVE_TOOLCHAIN = 1
+NATIVE_KIT_DOCS = ("docs/native-tools.md", "docs/native-tools-plan.md",
+                   *(f"tests/toolchain/{file}" for file in NATIVE_SOURCES.values()))
 PROBE = b"!" + bytes(126) + b"Z"
 SD_BOOT = (*FIRMWARE, "config.txt", "cmdline.txt", IMAGE)
 KIT_DOCS = ("docs/arm-abi.md", "docs/compatibility.md", "docs/release-matrix.md", "docs/utilities.md",
@@ -80,12 +84,14 @@ def publish(stage, label, *, latest=False):
     print(f"PASS staged {target}")
 
 
-def metadata(identifier, apps, utility_set=None):
+def metadata(identifier, apps, utility_set=None, native_toolchain=None):
     result = {"build_id": identifier, "target": "Raspberry Pi 3B/3B+ AArch32", "gcc": GCC_VERSION,
             "circle": ARCHIVES["circle"][0], "cpm_m3": ARCHIVES["cpm-m3"][0], "firmware": FW,
             "applications": apps}
     if utility_set is not None:
         result["utility_set"] = utility_set
+    if native_toolchain is not None:
+        result["native_toolchain"] = native_toolchain
     return result
 
 
@@ -97,7 +103,7 @@ def local_release():
         stage = Path(temporary) / "local"
         for name in SD_BOOT:
             copy_file(BOOT / name, stage / "SD" / name)
-        for name in ("LICENSE", *KIT_DOCS):
+        for name in ("LICENSE", *KIT_DOCS, *NATIVE_KIT_DOCS):
             copy_file(Path(name), stage / name)
         for name, source in (("INSTALL.md", "docs/install-release.md"),
                              ("notices/SOURCES.md", "docs/release-sources.md"),
@@ -105,7 +111,7 @@ def local_release():
                              ("notices/Circle-CREDITS", "deps/circle/CREDITS"),
                              ("notices/FatFs-LICENSE", "deps/circle/addon/fatfs/LICENSE.txt")):
             copy_file(Path(source), stage / name)
-        applications = {name: (Path("build/apps") / name).read_bytes() for name in APPS}
+        applications = {name: (Path("build/apps") / name).read_bytes() for name in (*APPS, *NATIVE_TOOLS)}
         (stage / "SD" / "CPM.INI").write_text(INI, encoding="ascii")
         (stage / "diskdefs").write_text(DISKDEFS, encoding="ascii")
         (stage / "SD" / "DISKS").mkdir()
@@ -113,10 +119,11 @@ def local_release():
             files = seeds(drive)
             if drive == "A":
                 files.update(applications)
+                files.update(native_sources())
                 files["PROBE.DAT"] = PROBE
             (stage / "SD" / "DISKS" / name).write_bytes(image_bytes(files))
         info = metadata(identifier, {name: hashlib.sha256(data).hexdigest()
-                                     for name, data in applications.items()}, DR_UTILITY_SET)
+                                     for name, data in applications.items()}, DR_UTILITY_SET, NATIVE_TOOLCHAIN)
         (stage / "BUILD.json").write_text(json.dumps(info, indent=2) + "\n", encoding="ascii")
         verify_contents(stage)
         publish(stage, f"cpm-arm-local-{identifier}", latest=True)
@@ -183,9 +190,15 @@ def verify_contents(root):
     programs = info.get("applications")
     utility_set = info.get("utility_set")
     names = APPS if utility_set == DR_UTILITY_SET else PHASE09_APPS
+    native_toolchain = info.get("native_toolchain")
+    require(native_toolchain is None or (type(native_toolchain) is int and
+            native_toolchain == NATIVE_TOOLCHAIN and utility_set == DR_UTILITY_SET),
+            "invalid native toolchain version")
+    if native_toolchain:
+        names = (*names, *NATIVE_TOOLS)
     require((utility_set is None or utility_set == DR_UTILITY_SET) and
             isinstance(programs, dict) and set(programs) == set(names) and
-            info == metadata(info["build_id"], programs, utility_set), "invalid release metadata")
+            info == metadata(info["build_id"], programs, utility_set, native_toolchain), "invalid release metadata")
     banner = f"CP/M-ARM build={info['build_id']} AArch32\n".encode("ascii")
     require(banner in (root / "SD" / IMAGE).read_bytes(),
             "kernel does not contain the release build ID")
@@ -200,6 +213,9 @@ def verify_contents(root):
             applications = programs if drive == "A" else {}
             if drive == "A":
                 files["PROBE.DAT"] = PROBE
+                if native_toolchain:
+                    files.update({name: (root / "tests/toolchain" / file).read_bytes()
+                                  for name, file in NATIVE_SOURCES.items()})
             require(names_on_disk(root, image) == sorted([*files, *applications]),
                     f"incorrect directory: drive {drive}")
             for name, data in files.items():
@@ -223,11 +239,16 @@ def release_path(argument):
 
 def verify_release(root):
     actual = inventory(root)
+    require("BUILD.json" in actual, "release metadata is missing")
+    info = json.loads((root / "BUILD.json").read_text(encoding="ascii"))
+    require(isinstance(info, dict), "invalid release metadata")
     expected = KIT_FILES | {"SHA256SUMS"}
+    if info.get("native_toolchain") == NATIVE_TOOLCHAIN:
+        expected |= set(NATIVE_KIT_DOCS)
     require(actual == expected,
             f"release inventory differs (missing {sorted(expected - actual)}, extra {sorted(actual - expected)})")
     recorded = (root / "SHA256SUMS").read_bytes()
-    require(checksums(root, KIT_FILES).encode("ascii") == recorded, "release checksum mismatch")
+    require(checksums(root, expected - {"SHA256SUMS"}).encode("ascii") == recorded, "release checksum mismatch")
     info = verify_contents(root)
     print(f"PASS verified {root} ({info['build_id']})")
     return info

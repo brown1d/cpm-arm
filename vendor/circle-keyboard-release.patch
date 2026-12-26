@@ -1,0 +1,20 @@
+--- a/lib/usb/usbkeyboard.cpp
++++ b/lib/usb/usbkeyboard.cpp
+@@ -194,0 +195,8 @@
++	// Polling has failed. Release all keys, including modifiers, through the
++	// regular report path so a held key cannot keep generating repeats.
++	static const u8 AllReleased[USBKEYB_REPORT_SIZE] = {};
++	if (pReport == 0)
++	{
++		pReport = AllReleased;
++		nReportSize = sizeof AllReleased;
++	}
+@@ -196,2 +204,2 @@
+-	if (   pReport != 0
+-	    && m_nReportSize > USBKEYB_REPORT_SIZE)
++	else if (   m_nReportSize > USBKEYB_REPORT_SIZE
++		 && nReportSize != 0)
+@@ -203,2 +211 @@
+-	if (   pReport == 0
+-	    || nReportSize != USBKEYB_REPORT_SIZE)
++	if (nReportSize != USBKEYB_REPORT_SIZE)

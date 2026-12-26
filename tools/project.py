@@ -20,11 +20,21 @@ CIRCLE_PATCHES = (
      "5aed1026a6896ee7921ce22eef4cb1b49b11b5f4edd317733700e67a347f716a"),
     ("input/keyboardbehaviour.cpp", Path("vendor/circle-keyboard-repeat.patch"),
      "eba23e10f710f5fa3110f16c10bd0f9453719d2da29fb563d3de5ee2b4ea92dd",
-     "dce2cc6757b2eabe275610045c053ebbf260b74bcdbd7fcaf41e1d782ff60208"),
+     "56486d07f5a0adb64a5ff09262a5c7779f42efe654e102b609a755cfab516424"),
+    ("usb/usbhiddevice.cpp", Path("vendor/circle-hid-report-failure.patch"),
+     "f0f2175e08211f2db36093e2d882f6ad9aa73de4875a6ee66ac51a2b6fb6b43e",
+     "1cd57a9dee1371e2695ab786b85b5fe042790a802fe60585654fed19be6d06f4"),
+    ("usb/usbkeyboard.cpp", Path("vendor/circle-keyboard-release.patch"),
+     "18577d811eb5e1543dee4c24ecedec79895c2b77321321478b76daf52b3bcf84",
+     "915762d85f0e4ee2ad3f9f8582c52072a5de30d08fce1366b38b8847bc0dc1c2"),
     ("usb/dwhcidevice.cpp", Path("vendor/circle-usb-disconnect.patch"),
      "236c051c82181ef8f77bab20b09bc1585d3c4e70109ab1c5fa6cf11ef553b72c",
      "1aaf85daaded5fe1103b269e1df19766c02130a5be4338af2eba9679334ce36d"),
 )
+# The previous local repeat patch may already be applied in an existing build.
+PREVIOUS_CIRCLE_PATCHES = {
+    "input/keyboardbehaviour.cpp": "dce2cc6757b2eabe275610045c053ebbf260b74bcdbd7fcaf41e1d782ff60208",
+}
 ARCHIVES = {
     "circle": (CIRCLE, "f62c543d60a04b5a759ebf1e68e763026afafa944c112a2fb93f071e832204bb"),
     "cpm-m3": (M3, "b1b9ed05937d7e45fcff4ead029e6b6ee2fd683274612a344699e7520caf54d7"),
@@ -72,10 +82,17 @@ def apply_circle_patch(source, patch, original, expected):
     checksum = digest(source)
     if checksum == expected:
         return
-    require(checksum == original, f"unexpected local changes to {source}")
     with tempfile.TemporaryDirectory(dir=source.parent) as tmp:
+        base = source
+        path = source.relative_to(CIRCLE_LIB).as_posix()
+        if checksum == PREVIOUS_CIRCLE_PATCHES.get(path):
+            base = Path(tmp) / "pristine.cpp"
+            with tarfile.open("vendor/circle.tgz") as tar:
+                member = tar.extractfile(f"circle-{CIRCLE}/lib/{path}")
+                base.write_bytes(member.read())
+        require(digest(base) == original, f"unexpected local changes to {source}")
         patched = Path(tmp) / source.name
-        result = subprocess.run(["patch", "-s", "-o", str(patched), str(source), str(patch)])
+        result = subprocess.run(["patch", "-s", "-F", "0", "-o", str(patched), str(base), str(patch)])
         require(result.returncode == 0 and digest(patched) == expected, f"failed to apply {patch}")
         patched.replace(source)
 

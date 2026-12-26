@@ -1,0 +1,30 @@
+--- a/lib/usb/usbhiddevice.cpp
++++ b/lib/usb/usbhiddevice.cpp
+@@ -221 +221,7 @@
+-	return GetHost ()->SubmitAsyncRequest (pURB);
++	if (!GetHost ()->SubmitAsyncRequest (pURB))
++	{
++		delete pURB;
++		return FALSE;
++	}
++
++	return TRUE;
+@@ -228,0 +235 @@
++	boolean bReportLost = FALSE;
+@@ -240 +247 @@
+-			ReportHandler (0, 0);
++			bReportLost = TRUE;
+@@ -243,0 +251 @@
++			bReportLost = TRUE;
+@@ -260,0 +269,6 @@
++	// The last key state may be stale even if polling can continue.
++	if (bReportLost)
++	{
++		ReportHandler (0, 0);
++	}
++
+@@ -263,0 +278,4 @@
++		if (!bReportLost)
++		{
++			ReportHandler (0, 0);
++		}

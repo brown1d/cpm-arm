@@ -198,7 +198,7 @@ void dump_line(uint32_t address, const unsigned char *bytes, size_t count)
     say("|\r\n");
 }
 
-static bool rename_file(const struct file_name *from, const struct file_name *to)
+bool rename_file(const struct file_name *from, const struct file_name *to)
 {
     struct fcb request = {.name = *from};
     const unsigned char *new_name = (const unsigned char *)to;
