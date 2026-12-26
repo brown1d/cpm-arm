@@ -34,3 +34,28 @@ Pending hardware checks include firmware loading from microSD, physical UART rou
 The user selected arm-none-eabi-gcc 16.2.0. Updated tools/project.py, tests/test_compiler.py, README.md and docs/handoff.md. Require the matching G++ driver for Circle. Existing objects with no matching compiler stamp were rejected as intended.
 
 Ran make clean, make doctor and make -j6 test qemu on Linux using the checksum-verified Homebrew x86_64 Linux compiler package relocated for this workspace, Debian binutils 2.44 and QEMU 10.0.13. All six tests passed. QEMU reached READY with p02-b6b9d2baa984. The new kernel SHA-256 is 76ca03bbbb84e9625fcc72375e9657d8dba40b698c79b9cffd3c0b0d0248558f. Native macOS and physical Pi checks remain pending. The original prebuilt snapshot is unchanged.
+
+## Native macOS rebuild
+
+Built on Apple Silicon with macOS 27.0.1, GNU Make 3.81, Python 3.13.15, Homebrew Arm GCC and G++ 16.2.0, binutils 2.47.20260726 and QEMU 11.1.2. The first `make doctor` stopped at the missing `aarch64-linux-gnu-as`. With temporary PATH wrappers for the two AArch64 stub tools, `make doctor`, `make clean` and `make -j6 test qemu` passed. The wrappers ran Apple Clang 21 and Homebrew GNU objcopy. Their build commands were:
+
+```sh
+xcrun clang --target=aarch64-linux-gnu -c tests/entry.S -o build/entry.o
+/opt/homebrew/opt/binutils/bin/gobjcopy -O binary build/entry.o build/entry.bin
+```
+
+The build verified an ELF32 ARM entry point and _start at 0x8000. The 49,636-byte staged kernel matched the Linux SHA-256 above. All six host tests passed. QEMU raspi3b reached READY with build p02-b6b9d2baa984 and reported 1024 MiB total and 960 MiB ARM memory. The staged card files are in build/boot and the UART transcript is in build/uart.log.
+
+Only docs/progress.md and docs/handoff.md were edited. Physical Pi 3B/3B+ firmware loading from microSD, UART routing and cold boot remain pending.
+
+## 03 — Console interface
+
+Added bios/console.h, bios/console_backend.h and bios/console_core.c for C status, blocking input and character output, plus apps/console_echo.c and apps/console_echo.h for the temporary echo exercise. Added platform/pi3/console.cpp and platform/pi3/console.h and updated platform/pi3/main.cpp to attach the Circle USB keyboard buffer and HDMI text screen, with UART available throughout the console session. Startup diagnostics go to UART. After READY, Circle logs stay in its memory buffer.
+
+Updated Makefile, platform/pi3/Makefile and tools/project.py for the Circle libraries, the BCM system timer and native Mac QEMU stub tools. The default Pi 3 physical counter panicked under QEMU 11.1.2. The BCM system timer works with the one staged AArch32 kernel. Added vendor/circle-keyboard-repeat.patch to enable Circle key repeat and cancel its timer on keyboard removal. Added vendor/circle-usb-disconnect.patch to acknowledge a pending USB channel interrupt whose transfer was already freed. Both patches apply to extracted, hash-checked Circle sources. The bundled archive and historical prebuilt files were preserved.
+
+Added tests/test_console.c, extended tools/qemu.py with separate boot, serial echo and interactive modes, and updated README.md and docs/handoff.md. Ran `make clean`, `make doctor`, `make -j6 test qemu` and `make check` on the Mac. A separate copy with no extracted Circle sources or build outputs also passed `make doctor && make -j6 test qemu && make check`. Six existing host tests and the new C console test passed. The C test covered idle and blocking reads, status lookahead, CR/LF normalization, DEL, Ctrl-C, repeated input and the echo line limit. QEMU passed both the boot transcript and the byte-for-byte UART echo test.
+
+Ran `make qemu-interactive` in a PTY and verified line correction, Ctrl-C and Ctrl-A then X to exit. Also ran the same QEMU command with `-device usb-kbd,id=keyboard`, used the monitor's `sendkey b 1000` and `sendkey x 1500` to verify held keys repeat, then issued `device_del keyboard` during repeat and verified UART echo still worked.
+
+Build p03-8969e03c7c41 verified ELF32 ARM entry and _start at 0x8000. The staged 224,764-byte kernel SHA-256 was `39ef5e13e421b354e9fc51a4dae0942fe4e675bcd77a98b3064edbf52491c26e`. Physical microSD cold boot, HDMI rendering and scrolling, USB keyboard repeat and removal, and serial-only operation on Pi 3B/3B+ remain pending.

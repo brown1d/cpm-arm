@@ -1,0 +1,25 @@
+--- a/lib/input/keyboardbehaviour.cpp
++++ b/lib/input/keyboardbehaviour.cpp
+@@ -19,7 +19,8 @@
+ //
+ #include <circle/input/keyboardbehaviour.h>
++#include <circle/synchronize.h>
+ #include <assert.h>
+ 
+-//#define REPEAT_ENABLE
++#define REPEAT_ENABLE
+ 
+ #define REPEAT_DELAY		MSEC2HZ (400)
+@@ -38,4 +39,12 @@
+ CKeyboardBehaviour::~CKeyboardBehaviour (void)
+ {
++	// A keyboard can be unplugged while its repeat timer is still armed.
++	EnterCritical (IRQ_LEVEL);
++	if (m_hTimer != 0)
++	{
++		CTimer::Get ()->CancelKernelTimer (m_hTimer);
++	}
++	LeaveCritical ();
++
+ 	m_pKeyPressedHandler = 0;
+ 	m_pSelectConsoleHandler = 0;

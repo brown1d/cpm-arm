@@ -1,0 +1,14 @@
+--- a/lib/usb/dwhcidevice.cpp
++++ b/lib/usb/dwhcidevice.cpp
+@@ -1141,2 +1141,11 @@
+ 	CDWHCITransferStageData *pStageData = m_pStageData[nChannel];
++	// Disconnect can leave a pending channel interrupt after its transfer was freed.
++	if (!pStageData)
++	{
++		DisableChannelInterrupt (nChannel);
++		CDWHCIRegister ChanInterrupt (DWHCI_HOST_CHAN_INT (nChannel));
++		ChanInterrupt.Read ();
++		ChanInterrupt.Write ();
++		return;
++	}
+ 	assert (pStageData != 0);

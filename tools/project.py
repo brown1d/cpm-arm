@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 from pathlib import Path
-import hashlib, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request
+import hashlib, re, shlex, shutil, subprocess, sys, tarfile, tempfile, urllib.request
 
 PI = Path("platform/pi3")
 BOOT = Path("build/boot")
@@ -8,6 +8,15 @@ IMAGE = "kernel8-32.img"
 CIRCLE = "20bc3101116de089a9a6deb6d5d909725cbf26be"
 M3 = "88d3425f9fca587e1741565b0a7aac04a0db22e8"
 FW = "0641c5bf25d185d5bf25d8dcafd1da6dc8fdbf68"
+CIRCLE_LIB = Path("deps/circle/lib")
+CIRCLE_PATCHES = (
+    ("input/keyboardbehaviour.cpp", Path("vendor/circle-keyboard-repeat.patch"),
+     "eba23e10f710f5fa3110f16c10bd0f9453719d2da29fb563d3de5ee2b4ea92dd",
+     "dce2cc6757b2eabe275610045c053ebbf260b74bcdbd7fcaf41e1d782ff60208"),
+    ("usb/dwhcidevice.cpp", Path("vendor/circle-usb-disconnect.patch"),
+     "236c051c82181ef8f77bab20b09bc1585d3c4e70109ab1c5fa6cf11ef553b72c",
+     "1aaf85daaded5fe1103b269e1df19766c02130a5be4338af2eba9679334ce36d"),
+)
 ARCHIVES = {
     "circle": (CIRCLE, "f62c543d60a04b5a759ebf1e68e763026afafa944c112a2fb93f071e832204bb"),
     "cpm-m3": (M3, "b1b9ed05937d7e45fcff4ead029e6b6ee2fd683274612a344699e7520caf54d7"),
@@ -51,6 +60,17 @@ def unpack(name):
 def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
+def apply_circle_patch(source, patch, original, expected):
+    checksum = digest(source)
+    if checksum == expected:
+        return
+    require(checksum == original, f"unexpected local changes to {source}")
+    with tempfile.TemporaryDirectory(dir=source.parent) as tmp:
+        patched = Path(tmp) / source.name
+        result = subprocess.run(["patch", "-s", "-o", str(patched), str(source), str(patch)])
+        require(result.returncode == 0 and digest(patched) == expected, f"failed to apply {patch}")
+        patched.replace(source)
+
 GCC_VERSION = "16.2.0"
 
 def compiler():
@@ -60,11 +80,14 @@ def compiler():
     return GCC_VERSION
 
 def build_id():
-    sources = [PI / n for n in ("main.cpp", "Makefile")] + [Path("Makefile")]
+    sources = [PI / n for n in ("main.cpp", "console.cpp", "console.h", "Makefile")]
+    sources += [Path(n) for n in ("bios/console_core.c", "bios/console.h", "bios/console_backend.h",
+                                  "apps/console_echo.c", "apps/console_echo.h", "Makefile")]
+    sources.extend(patch for _, patch, _, _ in CIRCLE_PATCHES)
     h = hashlib.sha256((CIRCLE + compiler()).encode())
     for src in sources:
         h.update(src.read_bytes())
-    return "p02-" + h.hexdigest()[:12]
+    return "p03-" + h.hexdigest()[:12]
 
 def validate(root):
     for name, checksum in FIRMWARE.items():
@@ -77,26 +100,29 @@ def validate(root):
     require((root / IMAGE).stat().st_size > 0 and digest(root / IMAGE) == digest(PI / IMAGE),
             "kernel image mismatch")
 
-def run(task):
+def run(task, *args):
     if task == "doctor":
         print("Circle", CIRCLE, "\nCP/M-M3 (audit only)", M3, "\nFirmware", FW)
+        stub_tools = args or ("aarch64-linux-gnu-as", "aarch64-linux-gnu-objcopy")
         for tool in ("arm-none-eabi-gcc", "arm-none-eabi-g++", "arm-none-eabi-ld",
-                     "arm-none-eabi-readelf", "aarch64-linux-gnu-as",
-                     "aarch64-linux-gnu-objcopy", "qemu-system-aarch64"):
-            print(output(tool, "--version").splitlines()[0])
+                     "arm-none-eabi-readelf", *stub_tools, "qemu-system-aarch64"):
+            print(output(*shlex.split(tool), "--version").splitlines()[0])
         compiler()
+        require(shutil.which("patch"), "missing patch")
         require(re.search(r"^raspi3b\s", output("qemu-system-aarch64","-machine","help"), re.M),
                 "missing raspi3b")
     elif task == "prepare":
         unpack("circle")
-        version = compiler()
-        stamp = Path("build/compiler-version")
-        if not stamp.exists() or stamp.read_text() != version:
-            for base in (Path("deps/circle/lib"), PI):
-                if any(base.glob("*.o")) or (base / "libcircle.a").exists():
-                    raise ValueError("Compiler changed or unknown. Run make clean and rebuild.")
+        for name, patch, original, expected in CIRCLE_PATCHES:
+            apply_circle_patch(CIRCLE_LIB / name, patch, original, expected)
+        profile = f"{compiler()}\nRASPPI=3 AARCH=32 NO_PHYSICAL_COUNTER\n"
+        stamp = Path("build/toolchain-profile")
+        if not stamp.exists() or stamp.read_text() != profile:
+            for base in (PI, CIRCLE_LIB, *(CIRCLE_LIB / n for n in ("usb", "input", "fs"))):
+                if any(base.glob("*.o")) or any(base.glob("*.a")):
+                    raise ValueError("Toolchain or target changed or unknown. Run make clean and rebuild.")
             stamp.parent.mkdir(exist_ok=True)
-            stamp.write_text(version)
+            stamp.write_text(profile)
         header = PI / "build_id.h"
         value = '#define BUILD_ID "' + build_id() + '"\n'
         if not header.exists() or header.read_text() != value:
@@ -128,6 +154,6 @@ def run(task):
 
 if __name__ == "__main__":
     try:
-        run(sys.argv[1])
+        run(*sys.argv[1:])
     except (OSError, ValueError) as e:
         sys.exit(str(e))

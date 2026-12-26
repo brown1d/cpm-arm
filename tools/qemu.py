@@ -1,40 +1,95 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-import re, selectors, subprocess, time
+import argparse
+import re
+import selectors
+import subprocess
+import time
 from pathlib import Path
+
 from project import BOOT, IMAGE, build_id, validate
 
-validate(BOOT)
-expected = build_id()
-cmd = ["qemu-system-aarch64", "-M", "raspi3b", "-display", "none", "-monitor", "none",
-       "-serial", "stdio", "-device", "loader,file=build/entry.bin,addr=0x4000000,cpu-num=0,force-raw=on",
-       "-device", f"loader,file={BOOT/IMAGE},addr=0x8000,force-raw=on"]
-for cpu in range(1, 4):
-    cmd += ["-device", f"loader,addr=0x4000000,cpu-num={cpu}"]
-log = Path("build/uart.log")
-data = bytearray()
-with subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=0) as proc, selectors.DefaultSelector() as sel:
-    try:
-        sel.register(proc.stdout, selectors.EVENT_READ)
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline and len(data) < 16384:
-            if not sel.select(0.1):
-                continue
+
+BOOT_END = b"READY\n\r"
+ECHO_BANNER = b"Echo console\r\n"
+CONSOLE_INPUT = b"\x7fabx\x7fc\r\nrr\x03z\n"
+CONSOLE_OUTPUT = b"abx\b \bc\r\nrr^C\r\nz\r\n"
+
+
+def qemu_command(serial):
+    cmd = ["qemu-system-aarch64", "-M", "raspi3b", "-display", "none", "-monitor", "none",
+           "-serial", serial, "-device",
+           "loader,file=build/entry.bin,addr=0x4000000,cpu-num=0,force-raw=on",
+           "-device", f"loader,file={BOOT/IMAGE},addr=0x8000,force-raw=on"]
+    for cpu in range(1, 4):
+        cmd += ["-device", f"loader,addr=0x4000000,cpu-num={cpu}"]
+    return cmd
+
+
+def read_until(proc, selector, data, done):
+    deadline = time.monotonic() + 10
+    while not done(data) and len(data) < 16384 and time.monotonic() < deadline:
+        if selector.select(0.1):
             block = proc.stdout.read(1024)
             if not block:
                 break
             data.extend(block)
-            if b"READY\n" in data or b"FAIL" in data:
-                break
-    finally:
-        proc.terminate()
+
+
+def verify_boot(data):
+    end = data.find(BOOT_END)
+    if end < 0:
+        raise ValueError("missing READY")
+    end += len(BOOT_END)
+    text = data[:end].decode("ascii").replace("\r", "")
+    if not re.fullmatch(r"CP/M-ARM build=" + re.escape(build_id()) +
+                        r" AArch32\nlogger: Circle 51\.1\.1 started on Raspberry Pi 3 Model B 1GB\n"
+                        r"Board=Raspberry Pi 3 Model B RAM=1024 MiB ARM=[1-9][0-9]* MiB\nREADY\n", text):
+        raise ValueError("unexpected boot transcript")
+    print(text, end="")
+    print("PASS raspi3b UART")
+    return end
+
+
+def regression(mode):
+    log = Path("build/uart.log" if mode == "boot" else "build/console-uart.log")
+    data = bytearray()
+    with subprocess.Popen(qemu_command("stdio"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          bufsize=0) as proc, selectors.DefaultSelector() as selector:
+        selector.register(proc.stdout, selectors.EVENT_READ)
         try:
-            proc.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-        log.write_bytes(data)
-text = data.decode("ascii").replace("\r", "")
-print(text, end="")
-if not re.fullmatch(r"CP/M-ARM build=" + re.escape(expected) +
-                    r" AArch32\nlogger: Circle 51\.1\.1 started on Raspberry Pi 3 Model B 1GB\nBoard=Raspberry Pi 3 Model B RAM=1024 MiB ARM=[1-9][0-9]* MiB\nREADY\n", text):
-    raise SystemExit("FAIL QEMU startup, see build/uart.log")
-print("PASS raspi3b UART")
+            read_until(proc, selector, data, lambda data: BOOT_END in data or b"FAIL" in data)
+            end = verify_boot(data)
+            if mode == "console":
+                read_until(proc, selector, data, lambda data: len(data) >= end + len(ECHO_BANNER))
+                if data[end:] != ECHO_BANNER:
+                    raise ValueError(f"unexpected console banner {bytes(data[end:])!r}")
+                proc.stdin.write(CONSOLE_INPUT)
+                end += len(ECHO_BANNER)
+                read_until(proc, selector, data, lambda data: len(data) >= end + len(CONSOLE_OUTPUT))
+                if data[end:] != CONSOLE_OUTPUT:
+                    raise ValueError(f"unexpected echo {bytes(data[end:])!r}")
+                print("PASS raspi3b serial console")
+        except (OSError, ValueError) as error:
+            raise SystemExit(f"FAIL {error}, see {log}") from None
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            log.write_bytes(data)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("mode", nargs="?", default="boot", choices=("boot", "console", "interactive"))
+    args = parser.parse_args()
+    validate(BOOT)
+    if args.mode == "interactive":
+        return subprocess.call(qemu_command("mon:stdio"))
+    regression(args.mode)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

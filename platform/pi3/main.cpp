@@ -8,6 +8,7 @@
 #include <circle/memory.h>
 #include <circle/machineinfo.h>
 #include "build_id.h"
+#include "console.h"
 
 static_assert(sizeof(void *) == 4 && RASPPI == 3, "Pi 3 AArch32 required");
 
@@ -43,8 +44,11 @@ int main()
         print(info);
         if (board->GetModelMajor() != 3)
             print("FAIL expected Pi 3\n");
-        else
+        else {
             print("READY\n");
+            logger.SetNewTarget(nullptr);
+            RunConsole(uart);
+        }
     }
     halt();
     return EXIT_HALT;
