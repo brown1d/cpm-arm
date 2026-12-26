@@ -35,7 +35,7 @@ BUG-01 still occurs on a physical Pi running the earlier USB report-loss fix. Ru
 
 ## Feature track
 
-See [feature-plan.md](feature-plan.md) for FEAT-01 (configurable terminal emulations and independent geometry, default 80x25), FEAT-02 (resident configurable-break monitor and safe disk swaps), and FEAT-03 (USB disk-image hotplug). These are independent workstreams. Reuse the resident DDT-ARM context mechanism where it fits FEAT-02, and require a safe CCP boundary for disk mapping changes. The existing SD mappings and physical acceptance requirements remain unchanged.
+FEAT-01 ships the configurable HDMI terminal and TERM. Run `make test-terminal qemu-terminal` for modeled-screen, USB, UART and framebuffer checks. Keep mode and geometry independent, and use the [terminal guide](terminal.md) for the pending Pi acceptance. FEAT-02 and FEAT-03 remain planned. Reuse resident DDT where it fits FEAT-02 and require a CCP boundary for disk mappings. [Feature roadmap](feature-plan.md)
 
 ## Disk and program architecture
 

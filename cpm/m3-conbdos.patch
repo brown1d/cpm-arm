@@ -1,0 +1,27 @@
+--- a/conbdos.c
++++ b/conbdos.c
+@@ -60,0 +61,6 @@
++/* CP/M-ARM distinguishes terminal protocol replies from physical input. */
++extern int cpm_console_physical_status(void);
++extern unsigned char cpm_console_physical_getchar(void);
++extern int cpm_console_last_was_reply(void);
++extern void cpm_console_note_physical(void);
++
+@@ -86 +92 @@
+-    if ( bconstat() ) do
++    if ( cpm_console_physical_status() ) do
+@@ -88 +94 @@
+-        if ( (ch = bconin()) == ctrlc ) warmboot(2);	/*sw from (1) */
++        if ( (ch = cpm_console_physical_getchar()) == ctrlc ) warmboot(2);	/*sw from (1) */
+@@ -175,0 +182 @@
++        cpm_console_note_physical();
+@@ -190 +197,3 @@
+-    conout( ch = getch() );
++    ch = getch();
++    if (cpm_console_last_was_reply()) return ch;
++    conout(ch);
+@@ -316 +325,3 @@
+-        if ( ((ch=getch()) == ctrlc) && !(p->retlen) ) 
++        ch = getch();
++        if (cpm_console_last_was_reply()) continue;
++        if ( ch == ctrlc && !(p->retlen) ) 

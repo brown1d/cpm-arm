@@ -1,0 +1,19 @@
+--- a/lib/input/keymap.cpp
++++ b/lib/input/keymap.cpp
+@@ -188,0 +189,3 @@
++// The platform may supply terminal-protocol sequences for logical keys.
++extern "C" const char *cpm_circle_terminal_key (unsigned) __attribute__ ((weak));
++
+@@ -216,0 +220,5 @@
++	// Keep the physical keypad identity so application-keypad mode can
++	// distinguish KP1 from End, independently of Num Lock.
++	if (cpm_circle_terminal_key && nPhyCode >= 0x54 && nPhyCode <= 0x63)
++		return nPhyCode == 0x63 ? KeyKP_Period : KeyKP_Divide + nPhyCode - 0x54;
++
+@@ -280,0 +289,6 @@
++		if (cpm_circle_terminal_key)
++		{
++			const char *pSequence = cpm_circle_terminal_key (nKeyCode);
++			if (pSequence)
++				return pSequence;
++		}

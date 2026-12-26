@@ -44,6 +44,7 @@ cpm_disk_result Sample(cpm_disk_set &drives, unsigned drive, uint32_t &hash)
 PiStorage::PiStorage(CInterruptSystem &interrupts, CTimer &timer)
     : card(&interrupts, &timer)
 {
+    cpm_terminal_defaults(&console);
 }
 
 void PiStorage::Initialize(CSerialDevice &uart, bool read_only)
@@ -78,7 +79,15 @@ void PiStorage::Initialize(CSerialDevice &uart, bool read_only)
     }
     static const cpm_disk_backend backend = {Open, Close, Read, Write, Flush};
     cpm_disk_result opened = result == FR_OK ?
-        cpm_disks_open(&drives, &backend, this, ini, length, read_only) : Result(result);
+        cpm_disks_open_config(&drives, &backend, this, ini, length, read_only, &console) : Result(result);
+    if (console.warnings & TERM_CFG_MODE)
+        Print(uart, "CONSOLE invalid terminal; using VT102\n");
+    if (console.warnings & TERM_CFG_COLUMNS)
+        Print(uart, "CONSOLE invalid columns; using 80\n");
+    if (console.warnings & TERM_CFG_ROWS)
+        Print(uart, "CONSOLE invalid rows; using 25\n");
+    if (console.warnings & TERM_CFG_UNKNOWN)
+        Print(uart, "CONSOLE unknown or malformed setting\n");
     if (opened != CPM_DISK_OK) {
         CString status;
         status.Format("DISK A: %s (%s)\n", cpm_disk_result_text(opened),

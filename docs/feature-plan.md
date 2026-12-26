@@ -1,10 +1,12 @@
 # CP/M-ARM | Feature roadmap
 
-This is a separate implementation track alongside the numbered [base system plan](plan.md) and [native development tools roadmap](native-tools-plan.md). Feature identifiers remain stable; they do not renumber phases 01–18. All three features are planned, not implemented or accepted.
+This is a separate implementation track alongside the numbered [base system plan](plan.md) and [native development tools roadmap](native-tools-plan.md). Feature identifiers remain stable; they do not renumber phases 01–18. FEAT-01 is implemented and verified on the host and in QEMU. Its physical Pi acceptance is pending. FEAT-02 and FEAT-03 are planned.
 
 Keep the Raspberry Pi 3B/3B+ AArch32 bare-metal target, GCC 16.2.0, Digital Research-derived CCP/BDOS, existing ARM application ABI, and QEMU regressions. Keep Circle and FatFs behind the portable C BIOS boundary. Implement and record each feature independently; do not require completion of the native toolchain to start these features.
 
 ## FEAT-01 — Configurable multi-emulation text console
+
+The [terminal guide](terminal.md) records the current implementation, operator controls, protocol coverage and remaining physical checks.
 
 **Goal:** Present a configurable text terminal on HDMI with USB keyboard input, defaulting to 80 columns by 25 rows, with runtime-selectable VT102, VT52, VT320 and ADM-3A terminal personalities. Terminal personality and screen geometry are independent settings.
 

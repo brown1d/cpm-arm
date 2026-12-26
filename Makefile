@@ -111,10 +111,10 @@ build/apps/HELLO.ARM build/apps/THUMB.ARM build/apps/BIOSTEST.ARM build/apps/ABI
 build/test-console: tests/test_console.c bios/console_core.c bios/console.h bios/console_backend.h apps/console_echo.c apps/console_echo.h
 	mkdir -p build
 	$(CC) -std=c99 -Wall -Wextra -Werror tests/test_console.c bios/console_core.c apps/console_echo.c -o $@
-build/test-record-disk: tests/test_record_disk.c bios/record_disk.c bios/record_disk.h tools/host_disk.c tools/host_disk.h build/disks/disk_geometry.h
-	$(CC) -std=c99 -Wall -Wextra -Werror -Ibuild/disks tests/test_record_disk.c bios/record_disk.c tools/host_disk.c -o $@
-build/test-m3-bios: tests/test_m3_bios.c tests/bios_probe.c tests/bios_probe.h bios/m3_bios.c bios/m3_bios.h bios/console_core.c bios/console.h bios/console_backend.h bios/record_disk.c bios/record_disk.h tools/host_disk.c tools/host_disk.h build/disks/disk_geometry.h
-	$(CC) -std=c11 -Wall -Wextra -Werror -Ibuild/disks tests/test_m3_bios.c tests/bios_probe.c bios/m3_bios.c bios/console_core.c bios/record_disk.c tools/host_disk.c -o $@
+build/test-record-disk: tests/test_record_disk.c bios/record_disk.c bios/terminal_config.c bios/terminal.h bios/record_disk.h tools/host_disk.c tools/host_disk.h build/disks/disk_geometry.h
+	$(CC) -std=c99 -Wall -Wextra -Werror -Ibuild/disks tests/test_record_disk.c bios/record_disk.c bios/terminal_config.c tools/host_disk.c -o $@
+build/test-m3-bios: tests/test_m3_bios.c tests/bios_probe.c tests/bios_probe.h bios/m3_bios.c bios/m3_bios.h bios/console_core.c bios/console.h bios/console_backend.h bios/record_disk.c bios/terminal_config.c bios/terminal.h bios/record_disk.h tools/host_disk.c tools/host_disk.h build/disks/disk_geometry.h
+	$(CC) -std=c11 -Wall -Wextra -Werror -Ibuild/disks tests/test_m3_bios.c tests/bios_probe.c bios/m3_bios.c bios/console_core.c bios/record_disk.c bios/terminal_config.c tools/host_disk.c -o $@
 KEYBOARD_SOURCES = deps/circle/lib/input/keyboardbehaviour.cpp \
                    deps/circle/lib/usb/usbhiddevice.cpp deps/circle/lib/usb/usbkeyboard.cpp
 KEYBOARD_PATCHES = vendor/circle-keyboard-repeat.patch vendor/circle-hid-report-failure.patch \
@@ -251,3 +251,30 @@ sdk-container: sdk
 	$(CONTAINER) build -f sdk/Dockerfile -t cpm-arm-sdk:16.2.0 sdk
 	$(CONTAINER) run --rm --network none -v "$(CURDIR)/build/sdk:/sdk:ro" \
 		-v "$(CURDIR)/build/ctnsdk:/out" cpm-arm-sdk:16.2.0
+
+TERMINAL_APPS = build/apps/TERM.ARM build/apps/TERMTEST.ARM
+apps: $(TERMINAL_APPS)
+build/apps/term.o: apps/arm/term.c apps/arm/utility.h cpm/terminal_abi.h
+	@mkdir -p $(@D)
+	arm-none-eabi-gcc -mcpu=cortex-a53 -marm -Os -std=c11 -Wall -Wextra -Werror -ffreestanding -ffunction-sections -fdata-sections -c $< -o $@
+build/apps/TERM.ARM: build/apps/term.o build/apps/start.o build/apps/utility.o apps/arm/image.ld
+	arm-none-eabi-ld --no-warn-rwx-segments --gc-sections -T apps/arm/image.ld $(filter %.o,$^) -o $@.elf
+	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
+
+.PHONY: test-terminal
+test-terminal: build/test-terminal
+	./build/test-terminal
+build/test-terminal: tests/test_terminal.c bios/terminal.c bios/terminal_config.c bios/terminal.h bios/record_disk.c bios/record_disk.h cpm/terminal_abi.h build/disks/disk_geometry.h
+	$(CC) -std=c11 -Wall -Wextra -Werror -Ibuild/disks $(filter %.c,$^) -o $@
+test: test-terminal
+
+build/apps/terminal_probe.o: tests/terminal_probe.c apps/arm/utility.h cpm/terminal_abi.h
+	@mkdir -p $(@D)
+	arm-none-eabi-gcc -mcpu=cortex-a53 -marm -Os -std=c11 -Wall -Wextra -Werror -ffreestanding -ffunction-sections -fdata-sections -c $< -o $@
+build/apps/TERMTEST.ARM: build/apps/terminal_probe.o build/apps/start.o build/apps/utility.o apps/arm/image.ld
+	arm-none-eabi-ld --no-warn-rwx-segments --gc-sections -T apps/arm/image.ld $(filter %.o,$^) -o $@.elf
+	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
+
+.PHONY: qemu-terminal
+qemu-terminal: bootdir build/entry.bin disks $(TERMINAL_APPS)
+	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_terminal.py

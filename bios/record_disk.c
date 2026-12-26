@@ -48,18 +48,22 @@ static int same_path(const char *a, const char *b)
 }
 
 static cpm_disk_result parse_ini(const char *ini, size_t size,
-                                 char paths[CPM_DRIVE_COUNT][CPM_DISK_PATH_MAX])
+                                 char paths[CPM_DRIVE_COUNT][CPM_DISK_PATH_MAX],
+                                 cpm_terminal_config *console)
 {
+    cpm_terminal_defaults(console);
     if (!ini || size > CPM_INI_MAX)
         return CPM_DISK_CONFIG;
     const char *cursor = ini;
     const char *limit = ini + size;
-    int in_drives = 0;
+    enum { NONE, DRIVES, CONSOLE } section = NONE;
+    int seen_drives = 0;
+    unsigned seen_console = 0;
     while (cursor < limit) {
         const char *start = cursor;
+        int nul = 0;
         while (cursor < limit && *cursor != '\n') {
-            if (!*cursor)
-                return CPM_DISK_CONFIG;
+            nul |= !*cursor;
             ++cursor;
         }
         const char *end = cursor;
@@ -69,16 +73,30 @@ static cpm_disk_result parse_ini(const char *ini, size_t size,
             ++start;
         while (end > start && space(end[-1]))
             --end;
+        if (nul) {
+            if (section != CONSOLE) return CPM_DISK_CONFIG;
+            console->warnings |= TERM_CFG_UNKNOWN;
+            continue;
+        }
         if (start == end || *start == '#' || *start == ';')
             continue;
 
-        if (!in_drives) {
-            if ((size_t)(end - start) != sizeof("[drives]") - 1 ||
-                memcmp(start, "[drives]", sizeof("[drives]") - 1))
-                return CPM_DISK_CONFIG;
-            in_drives = 1;
+        size_t length = (size_t)(end - start);
+        if (length == sizeof("[console]") - 1 && !memcmp(start, "[console]", length)) {
+            section = CONSOLE;
             continue;
         }
+        if (length == sizeof("[drives]") - 1 && !memcmp(start, "[drives]", length)) {
+            if (seen_drives) return CPM_DISK_CONFIG;
+            seen_drives = 1;
+            section = DRIVES;
+            continue;
+        }
+        if (section == CONSOLE) {
+            cpm_terminal_config_line(console, start, end, &seen_console);
+            continue;
+        }
+        if (section != DRIVES) return CPM_DISK_CONFIG;
 
         int drive = upper(*start++) - 'A';
         while (start < end && space(*start))
@@ -88,7 +106,7 @@ static cpm_disk_result parse_ini(const char *ini, size_t size,
             return CPM_DISK_CONFIG;
         while (start < end && space(*start))
             ++start;
-        size_t length = (size_t)(end - start);
+        length = (size_t)(end - start);
         if (!valid_path(start, length))
             return CPM_DISK_CONFIG;
         memcpy(paths[drive], start, length);
@@ -97,11 +115,12 @@ static cpm_disk_result parse_ini(const char *ini, size_t size,
                 return CPM_DISK_CONFIG;
         }
     }
-    return in_drives ? CPM_DISK_OK : CPM_DISK_CONFIG;
+    return seen_drives ? CPM_DISK_OK : CPM_DISK_CONFIG;
 }
 
-cpm_disk_result cpm_disks_open(cpm_disk_set *set, const cpm_disk_backend *backend,
-                              void *context, const char *ini, size_t length, int read_only)
+cpm_disk_result cpm_disks_open_config(cpm_disk_set *set, const cpm_disk_backend *backend,
+                                     void *context, const char *ini, size_t length, int read_only,
+                                     cpm_terminal_config *console)
 {
     if (set->open_mask)
         return CPM_DISK_CONFIG;
@@ -109,7 +128,7 @@ cpm_disk_result cpm_disks_open(cpm_disk_set *set, const cpm_disk_backend *backen
     set->context = context;
     set->read_only_mask = 0;
     char paths[CPM_DRIVE_COUNT][CPM_DISK_PATH_MAX] = {{0}};
-    cpm_disk_result config = parse_ini(ini, length, paths);
+    cpm_disk_result config = parse_ini(ini, length, paths, console);
     for (unsigned drive = 0; drive < CPM_DRIVE_COUNT; ++drive)
         set->status[drive] = config == CPM_DISK_OK ? CPM_DISK_MISSING : config;
     if (config != CPM_DISK_OK)
@@ -136,6 +155,13 @@ cpm_disk_result cpm_disks_open(cpm_disk_set *set, const cpm_disk_backend *backen
             return set->status[0];
     }
     return CPM_DISK_OK;
+}
+
+cpm_disk_result cpm_disks_open(cpm_disk_set *set, const cpm_disk_backend *backend,
+                              void *context, const char *ini, size_t length, int read_only)
+{
+    cpm_terminal_config ignored;
+    return cpm_disks_open_config(set, backend, context, ini, length, read_only, &ignored);
 }
 
 cpm_disk_result cpm_disks_close(cpm_disk_set *set)

@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from disks import TERMINAL_APPS, TERMINAL_INI
 from disks import DEFAULT_APPS, DEVELOPMENT_APPS, SDK_FILES, DISKDEFS, DRIVES, IMAGE_BYTES, INI, NATIVE_SOURCES, NATIVE_TOOLS
 from disks import image_bytes, native_sources, record_data, seeds
 from project import ARCHIVES, BOOT, FIRMWARE, FW, GCC_VERSION, IMAGE, build_id, digest
@@ -21,6 +22,8 @@ APPS = (*DEFAULT_APPS, "ABITEST.ARM")
 PHASE09_APPS = ("HELLO.ARM", "THUMB.ARM", "BIOSTEST.ARM", "ABITEST.ARM", "ED.ARM", "PIP.ARM", "SYNC.ARM")
 DR_UTILITY_SET = "digital-research"
 NATIVE_TOOLCHAIN = 2
+TERMINAL_VERSION = 1
+TERMINAL_KIT_DOCS = ("docs/terminal.md", "cpm/terminal_abi.h", "tests/terminal_probe.c")
 NATIVE_KIT_DOCS = ("docs/native-tools.md", "docs/native-tools-plan.md",
                    *(f"tests/toolchain/{file}" for file in NATIVE_SOURCES.values()))
 DEVELOPMENT_KIT_DOCS = ("docs/development.md", "sdk/README.md",
@@ -86,7 +89,7 @@ def publish(stage, label, *, latest=False):
     print(f"PASS staged {target}")
 
 
-def metadata(identifier, apps, utility_set=None, native_toolchain=None):
+def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal=None):
     result = {"build_id": identifier, "target": "Raspberry Pi 3B/3B+ AArch32", "gcc": GCC_VERSION,
             "circle": ARCHIVES["circle"][0], "cpm_m3": ARCHIVES["cpm-m3"][0], "firmware": FW,
             "applications": apps}
@@ -94,6 +97,8 @@ def metadata(identifier, apps, utility_set=None, native_toolchain=None):
         result["utility_set"] = utility_set
     if native_toolchain is not None:
         result["native_toolchain"] = native_toolchain
+    if terminal is not None:
+        result["terminal"] = terminal
     return result
 
 
@@ -105,7 +110,7 @@ def local_release():
         stage = Path(temporary) / "local"
         for name in SD_BOOT:
             copy_file(BOOT / name, stage / "SD" / name)
-        for name in ("LICENSE", *KIT_DOCS, *NATIVE_KIT_DOCS):
+        for name in ("LICENSE", *KIT_DOCS, *NATIVE_KIT_DOCS, *TERMINAL_KIT_DOCS):
             copy_file(Path(name), stage / name)
         for name in ("docs/development.md", "sdk/README.md"):
             copy_file(Path(name), stage / name)
@@ -117,8 +122,8 @@ def local_release():
                              ("notices/Circle-CREDITS", "deps/circle/CREDITS"),
                              ("notices/FatFs-LICENSE", "deps/circle/addon/fatfs/LICENSE.txt")):
             copy_file(Path(source), stage / name)
-        applications = {name: (Path("build/apps") / name).read_bytes() for name in (*APPS, *NATIVE_TOOLS, *DEVELOPMENT_APPS)}
-        (stage / "SD" / "CPM.INI").write_text(INI, encoding="ascii")
+        applications = {name: (Path("build/apps") / name).read_bytes() for name in (*APPS, *NATIVE_TOOLS, *DEVELOPMENT_APPS, *TERMINAL_APPS)}
+        (stage / "SD" / "CPM.INI").write_text(TERMINAL_INI, encoding="ascii")
         (stage / "diskdefs").write_text(DISKDEFS, encoding="ascii")
         (stage / "SD" / "DISKS").mkdir()
         for drive, name in DRIVES.items():
@@ -131,7 +136,7 @@ def local_release():
                 files["PROBE.DAT"] = PROBE
             (stage / "SD" / "DISKS" / name).write_bytes(image_bytes(files))
         info = metadata(identifier, {name: hashlib.sha256(data).hexdigest()
-                                     for name, data in applications.items()}, DR_UTILITY_SET, NATIVE_TOOLCHAIN)
+                                     for name, data in applications.items()}, DR_UTILITY_SET, NATIVE_TOOLCHAIN, TERMINAL_VERSION)
         (stage / "BUILD.json").write_text(json.dumps(info, indent=2) + "\n", encoding="ascii")
         verify_contents(stage)
         publish(stage, f"cpm-arm-local-{identifier}", latest=True)
@@ -186,7 +191,6 @@ def verify_program(data, checksum, name):
 
 
 def verify_contents(root):
-    require((root / "SD" / "CPM.INI").read_bytes() == INI.encode("ascii"), "incorrect drive map")
     require((root / "diskdefs").read_bytes() == DISKDEFS.encode("ascii"), "incorrect disk geometry")
     validate_boot_files(root / "SD")
     lines = (root / "SD" / "cmdline.txt").read_text(encoding="ascii").splitlines()
@@ -200,6 +204,13 @@ def verify_contents(root):
     programs = info.get("applications")
     utility_set = info.get("utility_set")
     names = APPS if utility_set == DR_UTILITY_SET else PHASE09_APPS
+    terminal = info.get("terminal")
+    require(terminal is None or (type(terminal) is int and terminal == TERMINAL_VERSION),
+            "invalid terminal version")
+    ini = TERMINAL_INI if terminal else INI
+    require((root / "SD" / "CPM.INI").read_bytes() == ini.encode("ascii"), "incorrect CPM.INI")
+    if terminal:
+        names = (*names, *TERMINAL_APPS)
     native_toolchain = info.get("native_toolchain")
     require(native_toolchain is None or (type(native_toolchain) is int and
             native_toolchain in (1, NATIVE_TOOLCHAIN) and utility_set == DR_UTILITY_SET),
@@ -210,7 +221,7 @@ def verify_contents(root):
         names = (*names, *DEVELOPMENT_APPS)
     require((utility_set is None or utility_set == DR_UTILITY_SET) and
             isinstance(programs, dict) and set(programs) == set(names) and
-            info == metadata(info["build_id"], programs, utility_set, native_toolchain), "invalid release metadata")
+            info == metadata(info["build_id"], programs, utility_set, native_toolchain, terminal), "invalid release metadata")
     banner = f"CP/M-ARM build={info['build_id']} AArch32\n".encode("ascii")
     require(banner in (root / "SD" / IMAGE).read_bytes(),
             "kernel does not contain the release build ID")
@@ -258,6 +269,8 @@ def verify_release(root):
     info = json.loads((root / "BUILD.json").read_text(encoding="ascii"))
     require(isinstance(info, dict), "invalid release metadata")
     expected = KIT_FILES | {"SHA256SUMS"}
+    if info.get("terminal") == TERMINAL_VERSION:
+        expected |= set(TERMINAL_KIT_DOCS)
     if info.get("native_toolchain") in (1, NATIVE_TOOLCHAIN):
         expected |= set(NATIVE_KIT_DOCS)
     if info.get("native_toolchain") == NATIVE_TOOLCHAIN:

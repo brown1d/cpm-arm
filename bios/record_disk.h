@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "disk_geometry.h"
+#include "terminal.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,6 +46,8 @@ typedef struct {
    leaves all drives closed. Optional drive failures are visible in status[]. */
 cpm_disk_result cpm_disks_open(cpm_disk_set *, const cpm_disk_backend *, void *,
                               const char *ini, size_t length, int read_only);
+cpm_disk_result cpm_disks_open_config(cpm_disk_set *, const cpm_disk_backend *, void *,
+                                     const char *, size_t, int, cpm_terminal_config *);
 cpm_disk_result cpm_disks_close(cpm_disk_set *);
 cpm_disk_result cpm_disk_read(cpm_disk_set *, unsigned drive, unsigned track,
                              unsigned record, void *buffer);

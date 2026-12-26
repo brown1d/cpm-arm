@@ -1,7 +1,7 @@
 CIRCLEHOME = ../../deps/circle
 M3 = ../../deps/cpm-m3/CPM-M3/target/os
 M3_UNITS = bdosmain bdosmisc bdosrw ccp conbdos dskutil fileio iosys calledbydri
-OBJS = main.o console.o console_core.o console_echo.o storage.o record_disk.o m3_bios.o session.o \
+OBJS = main.o console.o console_core.o console_echo.o terminal.o terminal_config.o terminal_display.o storage.o record_disk.o m3_bios.o session.o \
        native.o arm_image.o arm_debug.o debug_entry.o native_entry.o \
        $(addprefix m3_,$(addsuffix .o,$(M3_UNITS)))
 INCLUDE += -I ../../build/disks
@@ -16,6 +16,8 @@ include $(CIRCLEHOME)/Rules.mk
 $(TARGET).img: tpa.ld
 vpath console_core.c ../../bios
 vpath record_disk.c ../../bios
+vpath terminal.c ../../bios
+vpath terminal_config.c ../../bios
 vpath m3_bios.c ../../bios
 vpath console_echo.c ../../apps
 vpath session.c ../../cpm

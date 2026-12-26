@@ -72,9 +72,11 @@ ASARM, LOARM and ARARM ship in the local SD kit and on the interactive QEMU disk
 
 The local kit also includes SIZEARM, RELOC, a resident DDT debugger, the CLIB C runtime and TinyCC as the native CC compiler. Run `make qemu-devtools qemu-sdk` to test the native workflow. `make sdk` stages the separately versioned GNU cross SDK. [Commands and formats](docs/development.md) · [SDK reference](sdk/README.md)
 
-## Planned features
+## HDMI terminal
 
-[Feature roadmap](docs/feature-plan.md) covers the configurable VT102/VT52/VT320/ADM-3A console (default 80x25), resident break monitor and hot-pluggable USB disk images. These are planned features, not current release capabilities.
+The local terminal defaults to VT102 at 80×25. Run `TERM` at the CCP to show the mode and grid, or use `TERM VT52`, `TERM VT320` or `TERM ADM3A` to switch personalities. Put the boot geometry and initial mode in the optional `[console]` section of `CPM.INI`. [Configuration, protocol coverage and tests](docs/terminal.md)
+
+The resident break monitor and hot-pluggable USB disk images are planned separately. [Feature roadmap](docs/feature-plan.md)
 
 ## Known defects
 

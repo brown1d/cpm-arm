@@ -37,6 +37,7 @@ DR_APPS = ("ED.ARM", "PIP.ARM", "STAT.ARM", "DUMP.ARM", "COPY.ARM", "DDT.ARM")
 DEFAULT_APPS = (*DR_APPS, "HELLO.ARM", "THUMB.ARM", "BIOSTEST.ARM", "SYNC.ARM")
 NATIVE_TOOLS = ("ASARM.ARM", "LOARM.ARM", "ARARM.ARM")
 DEVELOPMENT_APPS = ("SIZEARM.ARM", "RELOC.ARM", "CC.ARM")
+TERMINAL_APPS = ("TERM.ARM", "TERMTEST.ARM")
 SDK_FILES = {"CLIB.A": "build/sdk/CLIB.A", "CRT0.O": "build/sdk/CRT0.O",
              "CRT0.S": "sdk/CRT0.S", "SAMPLE.C": "sdk/sample.c",
              "HELPER.C": "sdk/HELPER.C", "DEMO.H": "sdk/DEMO.H", "STRINGS.C": "sdk/strings.c"}
@@ -58,6 +59,7 @@ DISKDEFS = f"""diskdef {FORMAT}
 end
 """
 INI = "[drives]\n" + "".join(f"{drive}=/DISKS/{name}\n" for drive, name in DRIVES.items())
+TERMINAL_INI = INI + "\n[console]\nterminal=VT102\ncolumns=80\nrows=25\n"
 
 
 def geometry_header():
@@ -171,7 +173,7 @@ def native_sources():
 def generate_dr():
     files = {**seeds("A"), **native_sources(),
              **{name: Path(path).read_bytes() for name, path in SDK_FILES.items()}}
-    files.update({name: (Path("build/apps") / name).read_bytes() for name in (*DEFAULT_APPS, *NATIVE_TOOLS, *DEVELOPMENT_APPS)})
+    files.update({name: (Path("build/apps") / name).read_bytes() for name in (*DEFAULT_APPS, *NATIVE_TOOLS, *DEVELOPMENT_APPS, *TERMINAL_APPS)})
     data = image_bytes(files)
     stamp = hashlib.sha256(data).hexdigest()[:12]
     path = Path("build/dr-apps") / f"DRSYS-{stamp}.DSK"

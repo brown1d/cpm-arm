@@ -47,6 +47,11 @@ def main(argument):
             def send(text, expected, prompt=CCP_PROMPT):
                 ask(proc, selector, transcript, text, expected, prompt)
 
+            if info.get("terminal"):
+                send(b"TERM\r", b"VT102 80x25")
+                send(b"TERM ADM3A\r", b"ADM3A 80x25")
+                send(b"TERMTEST\r", b"TERMTEST PASS")
+                send(b"TERM VT102\r", b"VT102 80x25")
             send(b"HELLO DAVID\r", b"Hello, DAVID\r\n")
             send(b"HELLO DAVID\r", b"Hello, DAVID\r\n")
             send(b"THUMB DAVID\r", b"Hello, DAVID\r\n")

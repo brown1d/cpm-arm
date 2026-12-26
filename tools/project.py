@@ -12,7 +12,8 @@ CIRCLE_LIB = Path("deps/circle/lib")
 M3_OS = Path("deps/cpm-m3/CPM-M3/target/os")
 M3_PATCHES = tuple(
     (M3_OS / path, Path("cpm") / patch)
-    for path, patch in (("dri-68k/ccp.c", "m3-ccp.patch"), ("glue/calledbydri.c", "m3-calledbydri.patch"))
+    for path, patch in (("dri-68k/ccp.c", "m3-ccp.patch"), ("dri-68k/conbdos.c", "m3-conbdos.patch"),
+                        ("glue/calledbydri.c", "m3-calledbydri.patch"))
 )
 CIRCLE_PATCHES = (
     ("pagetable.cpp", Path("vendor/circle-executable-tpa.patch"),
@@ -21,6 +22,9 @@ CIRCLE_PATCHES = (
     ("input/keyboardbehaviour.cpp", Path("vendor/circle-keyboard-repeat.patch"),
      "eba23e10f710f5fa3110f16c10bd0f9453719d2da29fb563d3de5ee2b4ea92dd",
      "56486d07f5a0adb64a5ff09262a5c7779f42efe654e102b609a755cfab516424"),
+    ("input/keymap.cpp", Path("vendor/circle-terminal-keys.patch"),
+     "b7c5bc809d07018237696e0211b4eb55b3fffe7feb8007600b9a357482274004",
+     "2d6a8065080fd0a6bef9eec74fa02e7c1f27c2ca3e207ce43bfbbebd4bbcad6a"),
     ("usb/usbhiddevice.cpp", Path("vendor/circle-hid-report-failure.patch"),
      "f0f2175e08211f2db36093e2d882f6ad9aa73de4875a6ee66ac51a2b6fb6b43e",
      "1cd57a9dee1371e2695ab786b85b5fe042790a802fe60585654fed19be6d06f4"),
@@ -121,10 +125,12 @@ def compiler():
 
 def build_id():
     sources = [PI / n for n in ("main.cpp", "console.cpp", "console.h", "storage.cpp", "storage.h",
-                                 "libc/string.h", "native_entry.S", "debug_entry.S", "tpa.ld", "Makefile")]
+                                 "libc/string.h", "native_entry.S", "debug_entry.S", "terminal_display.cpp",
+                                 "terminal_display.h", "tpa.ld", "Makefile")]
     sources += [Path(n) for n in ("bios/console_core.c", "bios/console.h", "bios/console_backend.h",
                                   "apps/console_echo.c", "apps/console_echo.h", "Makefile",
-                                  "bios/record_disk.c", "bios/record_disk.h",
+                                  "bios/record_disk.c", "bios/record_disk.h", "bios/terminal.c",
+                                  "bios/terminal.h", "bios/terminal_config.c", "cpm/terminal_abi.h",
                                   "bios/m3_bios.c", "bios/m3_bios.h",
                                   "cpm/config.h", "cpm/session.c", "cpm/session.h",
                                   "cpm/arm_abi.h", "cpm/arm_image.h", "cpm/arm_image.c", "cpm/arm_debug.h", "cpm/arm_debug.c", "cpm/native.c", "cpm/native.h",

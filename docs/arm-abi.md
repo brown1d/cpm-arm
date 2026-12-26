@@ -44,6 +44,8 @@ The tail starts with a byte count, followed by the CCP's uppercased argument tex
 
 Load the BDOS pointer from offset `0x28` and call it with `BLX`. Pass the function in R0 and a scalar or 32-bit pointer in R1. The result is in R0. Its interpretation depends on the numbered function. Use the AAPCS32 integer calling convention, including an eight-byte aligned SP and callee-saved registers. BDOS 50 takes a pointer to a packed 10-byte block with the little-endian 16-bit BIOS function at offset 0 and 32-bit parameters at offsets 2 and 6.
 
+The local terminal extension uses BIOS functions `0x100` through `0x103` to query and select a personality or inspect the logical screen. [Terminal BDOS 50 extension](terminal.md#bdos-50-extension)
+
 For storage status, BIOS function 24 takes the zero-based drive in P1 and returns 0 for writable, 1 for storage write protection or 2 for unavailable. Check BDOS 29 separately for software write protection. BIOS function 21 flushes all mounted images and returns 0 on success or 1 if any flush fails.
 
 Build `HELLO.ARM` and `BIOSTEST.ARM` with `make apps`. Use the sample header and linker script for assembly transients. [HELLO source](../apps/arm/hello.S) · [BIOSTEST source](../apps/arm/biostest.S) · [Linker script](../apps/arm/image.ld) · [Compatibility tests](compatibility.md#cross-architecture-assembly-tests)

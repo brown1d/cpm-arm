@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "m3_bios.h"
 #include "console.h"
+#include "console_backend.h"
+#include "../cpm/terminal_abi.h"
 #include "../cpm/arm_abi.h"
 #include <string.h>
 
@@ -175,6 +177,8 @@ uintptr_t cpm_bios_call(unsigned function, uintptr_t p1, uintptr_t p2)
             return CPM_ARM_DRIVE_UNAVAILABLE;
         return disks->read_only_mask & (1u << p1) ?
                CPM_ARM_DRIVE_READ_ONLY : CPM_ARM_DRIVE_WRITABLE;
+    case CPM_TERM_INFO: case CPM_TERM_SET: case CPM_TERM_CELL: case CPM_TERM_CURSOR:
+        return cpm_console_control(function, p1, p2);
     case M3_GETBIOS: return (uintptr_t)bios_getbios();
     default: return 0;
     }
