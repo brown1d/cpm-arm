@@ -1,6 +1,6 @@
 # Source notices and local assembly
 
-`make release` produces a private, locally assembled SD kit. Its kernel links the Digital Research-derived CP/M-M3 BDOS and CCP. The kit includes the library notices and the firmware license. Keep the locally linked kernel, the CP/M-M3 archive and the historical prebuilt binaries out of distributions.
+`make release` produces a private, locally assembled SD kit. Its kernel links the Digital Research-derived CP/M-M3 BDOS and CCP. The build also compiles Digital Research ED, PIP and STAT from the pinned local archive and places them on drive A. The kit includes the library notices and the firmware license. Keep the locally linked kernel, Digital Research utility binaries, the CP/M-M3 archive and the historical prebuilt binaries out of distributions.
 
 `make release-source` stages a versioned source directory with project sources, build instructions and the pinned Circle source archive. The Raspberry Pi firmware license is included for reference. The source directory excludes the CP/M-M3 archive and extracted sources, linked kernels, historical prebuilt files, firmware binaries, and disk images.
 

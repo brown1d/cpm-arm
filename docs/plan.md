@@ -90,7 +90,9 @@ Add make release to assemble a versioned SD-card directory, checksums, configura
 
 ## Next milestone
 
-Add a Z80 execution environment with separate 64 KiB guest memory, CP/M-80 BDOS translation and .COM loading. Use a small console program and a cross-drive file test before testing larger applications. Run the same Z80 assembly compatibility binaries unmodified inside this guest, comparing their output and disk effects with the independent CP/M-80 reference. A native 68000 guest execution environment and its binary tests may follow separately. Additional drives, RAM disk, terminal emulation and networking can follow.
+Phases 11–18 build the native development toolchain, starting with ASARM, LOARM and ARARM. [Native development tools roadmap](native-tools-plan.md)
+
+The guest compatibility track adds a Z80 execution environment with separate 64 KiB guest memory, CP/M-80 BDOS translation and .COM loading. Begin with a console program and cross-drive file test, then compare the same unmodified assembly binaries against the independent CP/M-80 reference. A native 68000 guest execution environment and its binary tests may follow separately.
 
 ## Starting references
 

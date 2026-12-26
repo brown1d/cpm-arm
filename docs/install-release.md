@@ -8,6 +8,8 @@ From the project checkout, run `make release` and `make verify`. The build print
 
 Copy the **contents** of the kit's `SD` folder to the root of the spare volume. The root should contain `config.txt`, `cmdline.txt`, `kernel8-32.img`, the firmware files, `CPM.INI` and `DISKS`. Keep the kit as an unchanged verification copy. The make targets operate on local build files.
 
+Drive A comes with Digital Research ED, PIP and STAT, plus the CP/M-ARM DUMP, COPY, DDT-ARM and SYNC utilities. The release verifier checks all of them against the application hashes in `BUILD.json`.
+
 Before first boot, verify the copied SD files on macOS with the following commands. Set the two paths to the actual kit and spare volume.
 
 ```sh
@@ -25,8 +27,10 @@ With the Pi powered off, connect a 3.3 V TTL USB serial adapter for the capture 
 1. On the powered-off Pi, connect HDMI and a USB keyboard. Record the board model, build ID, card image hashes and the startup diagnostics through `A>`.
 2. Run `DIR`, `TYPE README.TXT`, `B:`, `DIR`, then `A:`. Test `TYPE ABSENT.TXT` and an unknown command, then press Ctrl-C at an empty prompt to warm-boot. Check that the CCP returns without a new board startup banner.
 3. Run `HELLO DAVID` twice. Each run should print `Hello, DAVID` and return to `A>`. Also run `THUMB DAVID`, `BIOSTEST` and `ABITEST PROBE.DAT SECOND.DAT`. Look for the greeting, a single `B` and `ABI OK`, respectively.
-4. Follow the ED/PIP walkthrough to create a unique line in `C:NOTE.TXT`, reopen it in ED, copy it with `PIP D:NOTE.TXT=C:NOTE.TXT` and run `TYPE D:NOTE.TXT`. Enter `SYNC` and wait for `SYNC: media synced`. [ED and PIP walkthrough](docs/utilities.md)
+4. Create and reopen `C:NOTE.TXT` with the Digital Research ED walkthrough. Run `PIP D:NOTE.TXT=C:NOTE.TXT` and `TYPE D:NOTE.TXT`. Enter `SYNC` and wait for `SYNC: media synced`. [Digital Research ED and PIP walkthrough](docs/utilities.md#create-a-note-and-copy-it)
 5. Switch off power, then turn the Pi on again. Run `TYPE D:NOTE.TXT` and compare the line. Record the cold-boot transcript. After another sync, power off and repeat via UART with HDMI and the USB keyboard disconnected.
 6. After the last confirmed sync, power off and inspect the card on the host. From the kit directory, use cpmtools with `-f cpm-arm`, the kit's `diskdefs`, and the absolute paths to the card's `USER.DSK` and `DEV.DSK`. Extract `0:NOTE.TXT` from each with `cpmcp` and compare the complete logical records with `cmp`. Record the card's disk image SHA-256 hashes again. The original kit hashes remain the baseline.
 
 Keep the Pi model, build ID, initial and final image SHA-256 values, the unique line, the commands, and separate HDMI/USB and serial-only transcripts alongside the [compatibility matrix](docs/release-matrix.md). `make qemu-release` records a separate headless test on a disposable copy of the kit.
+
+To check the other installed utilities, run `STAT A:`, `DUMP README.TXT`, and `DDT HELLO.ARM` followed by `Q`. For a COPY prompt check, enter `COPY D:=C:` and answer `N`. A confirmed COPY replaces the entire destination disk image. [Commands and scope](docs/utilities.md#stat-dump-copy-and-ddt-arm)

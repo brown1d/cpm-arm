@@ -15,7 +15,7 @@ AARCH64_AS ?= aarch64-linux-gnu-as
 AARCH64_OBJCOPY ?= aarch64-linux-gnu-objcopy
 endif
 
-.PHONY: all doctor audit kernel m3-input bootdir check disks check-disks apps dr-apps dr-disk test qemu qemu-boot qemu-console qemu-interactive qemu-dr-interactive qemu-storage qemu-ccp qemu-native qemu-utilities qemu-dr-utilities release release-source verify qemu-release clean
+.PHONY: all doctor audit kernel m3-input bootdir check disks check-disks apps dr-apps dr-disk phase09-apps test qemu qemu-boot qemu-console qemu-interactive qemu-dr-interactive qemu-storage qemu-ccp qemu-native qemu-utilities qemu-dr-utilities qemu-phase09-utilities release release-source verify qemu-release clean
 all: test qemu
 doctor:
 	$(PY) tools/project.py doctor "$(AARCH64_AS)" "$(AARCH64_OBJCOPY)"
@@ -36,12 +36,17 @@ disks: build/disks/disk_geometry.h
 	$(PY) tools/disks.py generate
 check-disks: disks
 	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/disks.py verify
-apps: build/apps/HELLO.ARM build/apps/BIOSTEST.ARM build/apps/ED.ARM build/apps/PIP.ARM build/apps/SYNC.ARM
+DR_APPS = ED.ARM PIP.ARM STAT.ARM DUMP.ARM COPY.ARM DDT.ARM
+apps: $(addprefix build/apps/,$(DR_APPS)) build/apps/HELLO.ARM build/apps/THUMB.ARM build/apps/BIOSTEST.ARM build/apps/SYNC.ARM
 DR_SRC = deps/cpm-m3/CPM-M3/target/apps/dri-8k
 DR_FLAGS = -mcpu=cortex-a53 -marm -mfloat-abi=soft -std=gnu89 -ffreestanding -fno-strict-aliasing -fwrapv -fsigned-char -fpack-struct -I$(DR_SRC)
-dr-apps: build/dr-apps/ED.ARM build/dr-apps/PIP.ARM build/dr-apps/STAT.ARM build/dr-apps/DUMP.ARM build/dr-apps/COPY.ARM build/dr-apps/DDT.ARM
-dr-disk: dr-apps apps build/apps/THUMB.ARM
+dr-apps: $(addprefix build/dr-apps/,$(DR_APPS))
+$(addprefix build/apps/,$(DR_APPS)): build/apps/%: build/dr-apps/% Makefile
+	mkdir -p build/apps
+	cp $< $@
+dr-disk: apps
 	$(PY) tools/disks.py dr
+phase09-apps: build/apps/phase09/ED.ARM build/apps/phase09/PIP.ARM build/apps/SYNC.ARM
 m3-input:
 	$(PY) tools/project.py verify-m3
 build/dr-apps/input: vendor/cpm-m3.tgz | m3-input
@@ -96,10 +101,11 @@ build/apps/HELLO.ARM: build/apps/hello.elf
 build/apps/THUMB.ARM: build/apps/thumb.elf
 build/apps/BIOSTEST.ARM: build/apps/biostest.elf
 build/apps/ABITEST.ARM: build/apps/native_abi.elf
-build/apps/ED.ARM: build/apps/ed.elf
-build/apps/PIP.ARM: build/apps/pip.elf
+build/apps/phase09/ED.ARM: build/apps/ed.elf
+build/apps/phase09/PIP.ARM: build/apps/pip.elf
 build/apps/SYNC.ARM: build/apps/sync.elf
-build/apps/HELLO.ARM build/apps/THUMB.ARM build/apps/BIOSTEST.ARM build/apps/ABITEST.ARM build/apps/ED.ARM build/apps/PIP.ARM build/apps/SYNC.ARM:
+build/apps/HELLO.ARM build/apps/THUMB.ARM build/apps/BIOSTEST.ARM build/apps/ABITEST.ARM build/apps/phase09/ED.ARM build/apps/phase09/PIP.ARM build/apps/SYNC.ARM:
+	mkdir -p $(@D)
 	arm-none-eabi-objcopy -O binary -j .image $< $@
 build/test-console: tests/test_console.c bios/console_core.c bios/console.h bios/console_backend.h apps/console_echo.c apps/console_echo.h
 	mkdir -p build
@@ -121,19 +127,20 @@ qemu-boot qemu-console: bootdir build/entry.bin
 	$(PY) tools/qemu.py $(@:qemu-%=%)
 qemu-storage: bootdir build/entry.bin disks
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_storage.py
-qemu-ccp qemu-interactive: bootdir build/entry.bin disks
-	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_ccp.py $(@:qemu-%=%)
-qemu-interactive: apps
-qemu-dr-interactive: bootdir build/entry.bin disks dr-disk
-	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_ccp.py dr-interactive
-qemu-native: bootdir build/entry.bin disks apps build/apps/THUMB.ARM build/apps/ABITEST.ARM
+qemu-ccp: bootdir build/entry.bin disks
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_ccp.py ccp
+qemu-interactive: bootdir build/entry.bin disks dr-disk
+	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_ccp.py interactive
+qemu-dr-interactive: qemu-interactive
+qemu-native: bootdir build/entry.bin disks apps build/apps/ABITEST.ARM
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_native.py
-qemu-utilities: bootdir build/entry.bin disks apps
+qemu-utilities: qemu-dr-utilities
+qemu-phase09-utilities: bootdir build/entry.bin disks phase09-apps
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_utilities.py
-qemu-dr-utilities: bootdir build/entry.bin disks apps dr-apps
+qemu-dr-utilities: bootdir build/entry.bin disks apps
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_dr_utilities.py
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_extra_utilities.py
-release: bootdir apps build/apps/THUMB.ARM build/apps/ABITEST.ARM
+release: bootdir apps build/apps/ABITEST.ARM
 	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/release.py stage
 release-source:
 	$(PY) tools/release.py source

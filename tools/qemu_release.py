@@ -13,7 +13,7 @@ from qemu import BOOT_END, CCP_PROMPT, regression
 from qemu_ccp import run_commands
 from qemu_storage import make_card, mtools
 from qemu_utilities import ask
-from release import SD_BOOT, extract, names_on_disk, release_path, verify_release
+from release import DR_UTILITY_SET, SD_BOOT, extract, names_on_disk, release_path, verify_release
 
 
 def main(argument):
@@ -25,6 +25,9 @@ def main(argument):
     evidence = Path("build/release-evidence") / root.name
     evidence.mkdir(parents=True, exist_ok=True)
     note = f"Release persistence check {version}.\r\n".encode("ascii")
+    digital_research = info.get("utility_set") == DR_UTILITY_SET
+    if digital_research:
+        note = note.upper()
 
     with tempfile.TemporaryDirectory(dir="build") as temporary:
         work = Path(temporary)
@@ -48,12 +51,28 @@ def main(argument):
             send(b"THUMB DAVID\r", b"Hello, DAVID\r\n")
             send(b"BIOSTEST\r", b"\r\nB\r\nA>")
             send(b"ABITEST PROBE.DAT SECOND.DAT\r", b"ABI OK\r\n")
-            send(b"ED C:NOTE.TXT\r", b"\r\n*", b"*")
-            send(b"I\r", b"I\r\n", b"I\r\n")
+            if digital_research:
+                send(b"STAT A:\r", b"A: RW, Free Space:")
+                send(b"DUMP README.TXT\r", b"00000000: 43 50 2F 4D")
+                send(b"DDT HELLO.ARM\r", b"ENTRY 00400118 ARM", b"\r\n-")
+                send(b"Q\r", CCP_PROMPT)
+                confirm = b"Type OVERWRITE D: to continue: "
+                send(b"COPY D:=C:\r", confirm, confirm)
+                send(b"N\r", b"COPY: cancelled")
+                send(b"ED C:NOTE.TXT\r", b"new file", b": *")
+                send(b"I\r", b"1:  ", b"1:  ")
+            else:
+                send(b"ED C:NOTE.TXT\r", b"\r\n*", b"*")
+                send(b"I\r", b"I\r\n", b"I\r\n")
             send(note + b"\x1a", note, b"*")
-            send(b"E\r", b"ED: saved and synced")
-            send(b"PIP D:NOTE.TXT=C:NOTE.TXT\r", b"PIP: copied and synced")
+            send(b"E\r", b"E\r\n" if digital_research else b"ED: saved and synced")
+            send(b"TYPE C:NOTE.TXT\r", note)
+            send(b"PIP D:NOTE.TXT=C:NOTE.TXT\r",
+                 CCP_PROMPT if digital_research else b"PIP: copied and synced")
             send(b"TYPE D:NOTE.TXT\r", note)
+            if digital_research:
+                send(b"PIP D:LOWER.TXT=C:NOTE.TXT[L]\r", CCP_PROMPT)
+                send(b"TYPE D:LOWER.TXT\r", note.lower())
             send(b"SYNC\r", b"SYNC: media synced")
             require(transcript.count(BOOT_END) == 1, "unexpected reset before cold boot")
 
@@ -73,12 +92,16 @@ def main(argument):
             if drive in "CD":
                 actual = extract(root, copied, "NOTE.TXT", work / f"{drive}-note")
                 require(actual == record_data(note), f"independent note comparison failed on {drive}")
+                if drive == "D" and digital_research:
+                    lower = extract(root, copied, "LOWER.TXT", work / "lower-note")
+                    require(lower == record_data(note.lower()), "PIP lowercase copy differs")
             else:
                 require(after[name] == before[name], f"unexpected write to drive {drive}")
 
     require(verify_release(root) == info, "staged release changed during the test")
     summary = {"release": root.name, "build_id": version, "board": "QEMU raspi3b",
                "qemu": subprocess.check_output(["qemu-system-aarch64", "--version"], text=True).splitlines()[0],
+               "utility_set": info.get("utility_set", "phase09"),
                "kernel_sha256": digest(sd / IMAGE), "initial_image_sha256": before, "final_image_sha256": after,
                "note": note.decode("ascii").strip(), "result": "pass"}
     (evidence / "result.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="ascii")

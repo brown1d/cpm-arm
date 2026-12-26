@@ -11,12 +11,14 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from disks import DISKDEFS, DRIVES, IMAGE_BYTES, INI, image_bytes, record_data, seeds
+from disks import DEFAULT_APPS, DISKDEFS, DRIVES, IMAGE_BYTES, INI, image_bytes, record_data, seeds
 from project import ARCHIVES, BOOT, FIRMWARE, FW, GCC_VERSION, IMAGE, build_id, digest
 from project import require, validate, validate_boot_files
 
 RELEASES = Path("build/releases")
-APPS = ("HELLO.ARM", "THUMB.ARM", "BIOSTEST.ARM", "ABITEST.ARM", "ED.ARM", "PIP.ARM", "SYNC.ARM")
+APPS = (*DEFAULT_APPS, "ABITEST.ARM")
+PHASE09_APPS = ("HELLO.ARM", "THUMB.ARM", "BIOSTEST.ARM", "ABITEST.ARM", "ED.ARM", "PIP.ARM", "SYNC.ARM")
+DR_UTILITY_SET = "digital-research"
 PROBE = b"!" + bytes(126) + b"Z"
 SD_BOOT = (*FIRMWARE, "config.txt", "cmdline.txt", IMAGE)
 KIT_DOCS = ("docs/arm-abi.md", "docs/compatibility.md", "docs/release-matrix.md", "docs/utilities.md",
@@ -78,10 +80,13 @@ def publish(stage, label, *, latest=False):
     print(f"PASS staged {target}")
 
 
-def metadata(identifier, apps):
-    return {"build_id": identifier, "target": "Raspberry Pi 3B/3B+ AArch32", "gcc": GCC_VERSION,
+def metadata(identifier, apps, utility_set=None):
+    result = {"build_id": identifier, "target": "Raspberry Pi 3B/3B+ AArch32", "gcc": GCC_VERSION,
             "circle": ARCHIVES["circle"][0], "cpm_m3": ARCHIVES["cpm-m3"][0], "firmware": FW,
             "applications": apps}
+    if utility_set is not None:
+        result["utility_set"] = utility_set
+    return result
 
 
 def local_release():
@@ -111,7 +116,7 @@ def local_release():
                 files["PROBE.DAT"] = PROBE
             (stage / "SD" / "DISKS" / name).write_bytes(image_bytes(files))
         info = metadata(identifier, {name: hashlib.sha256(data).hexdigest()
-                                     for name, data in applications.items()})
+                                     for name, data in applications.items()}, DR_UTILITY_SET)
         (stage / "BUILD.json").write_text(json.dumps(info, indent=2) + "\n", encoding="ascii")
         verify_contents(stage)
         publish(stage, f"cpm-arm-local-{identifier}", latest=True)
@@ -176,8 +181,11 @@ def verify_contents(root):
     require(isinstance(info, dict) and isinstance(info.get("build_id"), str) and
             re.fullmatch(r"p[0-9]{2}-[0-9a-f]{12}", info["build_id"]), "invalid build ID")
     programs = info.get("applications")
-    require(isinstance(programs, dict) and set(programs) == set(APPS) and
-            info == metadata(info["build_id"], programs), "invalid release metadata")
+    utility_set = info.get("utility_set")
+    names = APPS if utility_set == DR_UTILITY_SET else PHASE09_APPS
+    require((utility_set is None or utility_set == DR_UTILITY_SET) and
+            isinstance(programs, dict) and set(programs) == set(names) and
+            info == metadata(info["build_id"], programs, utility_set), "invalid release metadata")
     banner = f"CP/M-ARM build={info['build_id']} AArch32\n".encode("ascii")
     require(banner in (root / "SD" / IMAGE).read_bytes(),
             "kernel does not contain the release build ID")

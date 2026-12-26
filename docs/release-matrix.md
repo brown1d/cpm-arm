@@ -1,6 +1,6 @@
 # Release compatibility results
 
-Release build `p10-c60cd7447948` was exercised with QEMU 11.1.2 on macOS and checked with upstream cpmtools 2.23. The QEMU target is Pi 3 Model B (`raspi3b`), with an AArch32 kernel and UART. QEMU loads the kernel directly and bypasses the Pi firmware. CP/M-80 refers to Digital Research 2.2 and CP/M-68K to Digital Research 1.x. Phase 07 had a separately reported Pi boot.
+Release build `p10-938fcbaf0811` was exercised with QEMU 11.1.2 on macOS and checked with upstream cpmtools 2.23. The QEMU target is Pi 3 Model B (`raspi3b`), with an AArch32 kernel and UART. QEMU loads the kernel directly and bypasses the Pi firmware. CP/M-80 refers to Digital Research 2.2 and CP/M-68K to Digital Research 1.x. Phase 07 had a separately reported Pi boot.
 
 | Check | Host or QEMU result | Pi 3B/3B+ release | CP/M-80 2.2 | CP/M-68K 1.x |
 |---|---|---|---|---|
@@ -14,7 +14,8 @@ Release build `p10-c60cd7447948` was exercised with QEMU 11.1.2 on macOS and che
 | CCP DIR, TYPE, drive changes and warm boot | Pass, including missing file, unknown command, user areas and an altered fixture | Unrun | Unrun | Unrun |
 | ARM executable and base-page ABI | Pass for A32 and Thumb entry, instruction-state and alignment validation, command tail, default FCBs and DMA, and malformed ARM and COM rejection | Unrun | Unsupported | Unsupported |
 | HELLO, BIOSTEST and ABI assembly | Pass on the staged release through the actual CCP and BDOS. [Reference sources and procedures](compatibility.md#cross-architecture-assembly-tests) | Unrun | Unrun | Unrun |
-| Native ED and PIP | Pass for create, reopen, backup, cross-drive copy and full and read-only errors, with independent record comparisons | Unrun | Unrun | Unrun |
+| Digital Research ED and PIP | Pass for create, reopen, backup, cross-drive copy and full and read-only errors, with independent record comparisons | Unrun | Unrun | Unrun |
+| STAT, DUMP, COPY and DDT-ARM | Pass for the packaged status, hex display, COPY confirmation and ARM image inspection commands. The default utility suite separately checks full-disk cloning, write protection and image-buffer edits. | Unrun | Unrun | Unrun |
 | Confirmed sync and cold-boot persistence | Pass for QEMU serial boot and a second QEMU process using the same writable card image | Unrun | Unrun | Unrun |
 | Physical firmware, HDMI and USB keyboard, then serial-only cold boot | Unrun in a physical environment. QEMU uses UART and its own boot stub. | Unrun | Unrun | Unrun |
 

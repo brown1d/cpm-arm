@@ -34,9 +34,7 @@ cp build/disks/DISKS/SYSTEM.DSK build/disks/TESTSYS.DSK &&
 
 Copy `TESTSYS.DSK` into the card's `DISKS` folder, point the A entry in `CPM.INI` to `/DISKS/TESTSYS.DSK` and boot the rebuilt kernel. At the CCP prompt, enter `HELLO DAVID`.
 
-`make apps` also builds `ED.ARM`, `PIP.ARM` and `SYNC.ARM`. They are included on the disposable A: disk used by `make qemu-interactive`. Run `make qemu-utilities` for the editing, copying, sync and failure tests. [ED and PIP walkthrough](docs/utilities.md)
-
-Run `make dr-apps` for the native Digital Research ED, PIP and STAT ports and the native DUMP, COPY and DDT-ARM utilities. Try them on a disposable card with `make qemu-dr-interactive`. The Pi binaries are in `build/dr-apps`. [Commands and installation](docs/utilities.md#digital-research-arm-ports)
+`make apps` builds the Digital Research ED, PIP and STAT ports, plus DUMP, COPY, DDT-ARM and SYNC. The default interactive QEMU disk and local SD release include them. Run `make qemu-utilities` for the suite checks. [Commands and installation](docs/utilities.md)
 
 Use `make check` to inspect the staged files without regenerating them. `make clean` removes generated build outputs. See [progress.md](docs/progress.md) for test results.
 
@@ -67,3 +65,7 @@ Confirm the build ID, board and memory followed by READY and the four storage di
 ## Distribution
 
 Use `make release-source` to stage the source distribution and its local assembly instructions. It excludes the CP/M-M3 archive, linked binaries, firmware binaries, disk images and the historical prebuilt snapshot. Keep the bootable local SD kit separate. [Source notices and assembly instructions](docs/release-sources.md)
+
+## Native development tools
+
+The next phases start with ASARM, LOARM and ARARM and lead to native C development. [Native development tools roadmap](docs/native-tools-plan.md)

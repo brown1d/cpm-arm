@@ -16,8 +16,6 @@ NOTE = b"Phase 09: a unique note written by ED.\r\n"
 OLD = b"Original text before editing.\r\n"
 APPEND = b"A second line added to the original.\r\n"
 BINARY = bytes(range(256)) * (EXTENT_BYTES // 256 + 3)
-APPS = ("ED.ARM", "PIP.ARM", "SYNC.ARM")
-
 
 def ask(proc, selector, transcript, text, expected, prompt=CCP_PROMPT):
     result = command(proc, selector, transcript, text, prompt)
@@ -72,7 +70,10 @@ def run_case(work, case):
         free_blocks = 1 if case == "partial" else 0
         filled = BLOCKS - DIRECTORY_BLOCKS - 1 - free_blocks
         destination_files["FILL.BIN"] = b"U" * (filled * BLOCK_BYTES)
-    files = {**seeds("A"), **{name: (Path("build/apps") / name).read_bytes() for name in APPS}}
+    files = seeds("A")
+    files["SYNC.ARM"] = Path("build/apps/SYNC.ARM").read_bytes()
+    for name in ("ED.ARM", "PIP.ARM"):
+        files[name] = (Path("build/apps/phase09") / name).read_bytes()
     for drive, entries in (("A", files), ("C", source_files), ("D", destination_files)):
         images[DRIVES[drive]] = work / DRIVES[drive]
         images[DRIVES[drive]].write_bytes(image_bytes(entries))

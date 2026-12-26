@@ -109,15 +109,7 @@ def main(mode):
         work = Path(tmp)
         card = work / "card.img"
         if mode in ("interactive", "dr-interactive"):
-            if mode == "dr-interactive":
-                system = DR_IMAGE
-            else:
-                system = work / "system.dsk"
-                files = seeds("A")
-                for name in ("HELLO.ARM", "BIOSTEST.ARM", "ED.ARM", "PIP.ARM", "SYNC.ARM"):
-                    files[name] = (Path("build/apps") / name).read_bytes()
-                system.write_bytes(image_bytes(files))
-            make_card(card, {**fixtures, DRIVES["A"]: system})
+            make_card(card, {**fixtures, DRIVES["A"]: DR_IMAGE})
             return subprocess.call(qemu_command("mon:stdio") +
                                    ["-drive", f"if=sd,format=raw,file={card}"])
 

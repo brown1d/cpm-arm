@@ -44,7 +44,7 @@ def dialogue(proc, selector, transcript):
 def test(work, case):
     work.mkdir()
     system = {**seeds("A"), "SYNC.ARM": Path("build/apps/SYNC.ARM").read_bytes()}
-    system.update({name: (Path("build/dr-apps") / name).read_bytes() for name in ("ED.ARM", "PIP.ARM")})
+    system.update({name: (Path("build/apps") / name).read_bytes() for name in ("ED.ARM", "PIP.ARM")})
     source = {**seeds("C"), "BIG.BIN": BINARY}
     destination = seeds("D")
     if case != "success":

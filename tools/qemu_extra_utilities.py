@@ -61,7 +61,7 @@ def run(work, read_only):
     work.mkdir()
     system = {**seeds("A"), "BYTES.BIN": BYTES}
     for name in PROGRAMS:
-        system[name] = (Path("build/dr-apps") / name).read_bytes()
+        system[name] = (Path("build/apps") / name).read_bytes()
     for name in ("HELLO.ARM", "THUMB.ARM"):
         system[name] = (Path("build/apps") / name).read_bytes()
     images = {name: OUTPUT / "DISKS" / name for name in DRIVES.values()}

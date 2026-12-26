@@ -1,10 +1,23 @@
-# Native ED, PIP and SYNC
+# Native utilities
 
-The commands below describe the phase 09 utility subsets. The repository also supports [native ports of the original Digital Research utilities](#digital-research-arm-ports) as a separate local build.
-
-Run `make qemu-interactive` to use these utilities on a disposable card. For a Pi card, install `ED.ARM`, `PIP.ARM` and `SYNC.ARM` from `make apps` inside the CP/M A: image using the same cpmtools procedure as for HELLO. Use the phase 09 kernel from `make bootdir`. [SD card instructions](../README.md#rebuild-and-run)
+The local SD release and interactive QEMU use the native Digital Research ED, PIP and STAT ports, together with DUMP, COPY, DDT-ARM and SYNC. Run `make qemu-interactive` to try the default suite on a disposable card or `make release` to stage it for the Pi.
 
 ## Create a note and copy it
+
+1. Enter `ED C:NOTE.TXT`. At the editor prompt, enter `I`, type a unique line, and press Enter. The default insert mode uppercases the text.
+2. Press Ctrl-Z to return to the editor prompt, then enter `E` to save and exit.
+3. Reopen the note with `ED C:NOTE.TXT`. Enter `#A` to load the file, `B` to move to the beginning, and `#T` to display it. Enter `E` to save and exit. ED handles the previous file as its backup.
+4. Enter `PIP D:NOTE.TXT=C:NOTE.TXT` followed by `TYPE D:NOTE.TXT`. Use a fresh destination during this check. The original PIP can replace an existing destination.
+5. Run `SYNC` and wait for `SYNC: media synced` before powering off.
+
+[STAT, DUMP, COPY and DDT-ARM commands](#stat-dump-copy-and-ddt-arm)
+
+## Phase 09 utility subsets
+
+The small original ED and PIP subsets are available through `make phase09-apps` in `build/apps/phase09`. SYNC is shared.
+
+### Phase 09 walkthrough
+
 
 1. At `A>`, enter `ED C:NOTE.TXT` and press Enter.
 2. At `*`, enter `I` and press Enter. Type a unique line and press Enter.
@@ -29,7 +42,7 @@ Both utilities write a temporary `name.$$$` on the destination drive. A successf
 
 The phase 01 source audit located Digital Research's CP/M-8K-derived `ed.c` and `pip.c` in the pinned CP/M-M3 tree at `88d3425f9fca587e1741565b0a7aac04a0db22e8`. That tree contains the Cortex-M-specific application startup, runtime and historical data-size assumptions. The ARM utilities are original implementations of the command subset above. They use the published ARM base page and BDOS for all file operations. [Digital Research CP/M 2.2 Operating System Manual, July 1982](https://deramp.com/downloads/mfe_archive/040-Software/Digital%20Research/CPM2-2/Manuals/CPM_Operating_System_Manual_Jul82.pdf)
 
-`make qemu-utilities` exercises the commands on QEMU raspi3b and compares records with cpmtools. It verifies ED create, reopen and append with a backup; PIP text and multi-extent binary copies; successful sync and a separate cold boot; and full, nearly full and FAT-write-protected destinations. The historical reference utility runs and the physical Pi power-cycle check remain pending. [Compatibility matrix](compatibility.md#compatibility-suite-and-acceptance-matrix)
+`make qemu-phase09-utilities` exercises these subsets on QEMU raspi3b and compares records with cpmtools. It verifies ED create, reopen and append with a backup; PIP text and multi-extent binary copies; successful sync and a separate cold boot; and full, nearly full and FAT-write-protected destinations. [Compatibility matrix](compatibility.md#compatibility-suite-and-acceptance-matrix)
 
 ## Digital Research ARM ports
 
@@ -37,11 +50,11 @@ Run `make dr-apps` with the pinned `vendor/cpm-m3.tgz` available locally. This b
 
 The application shim supplies legacy context save/restore, a bounded allocator, and the BDOS entry through the base page. PIP's build overlay bounds its 16-bit transfer buffers using the TPA's available space. The shim checks mounted-drive write protection before mutations and flushes the images before warm boot. Original source files and notices stay in the local archive.
 
-Run `make qemu-dr-interactive` to use the ports under their original command names on a disposable image. ED supports its original command mode, including `I`, Ctrl-Z, `H`, `#A`, `B`, `#T` and `E`. Its default insertion uses uppercase. PIP uses the original destination-first syntax and options. It can replace an existing destination under its original rules.
+Run `make qemu-interactive` to use the ports under their original command names on a disposable image. `make qemu-dr-interactive` is an alias. ED supports its original command mode, including `I`, Ctrl-Z, `H`, `#A`, `B`, `#T` and `E`. PIP uses the original destination-first syntax and options.
 
-For the Pi, run `make dr-disk` to assemble `build/dr-apps/DRSYS.DSK` with the utilities, HELLO and SYNC. Copy `DRSYS.DSK` into the spare card's `DISKS` directory and point A: in `CPM.INI` to `/DISKS/DRSYS.DSK`. Use the phase 10 kernel or later. The regular local SD kit still contains the phase 09 subsets. Keep the Digital Research builds for private local use.
+For a fresh Pi card, use the SD directory and installation instructions from `make release`. To build a separate A: image, run `make dr-disk` and copy `build/dr-apps/DRSYS.DSK` to a spare card's `DISKS` directory. Point A: in `CPM.INI` to `/DISKS/DRSYS.DSK`. Keep the Digital Research builds for private local use.
 
-Run `make qemu-dr-utilities` for the port-specific checks. They exercise ED's save-and-restart path, reopen and backup, PIP text and multi-extent binary copies, and PIP's original lowercase option. They also test a full or write-protected destination, cleanup and persistence. Physical Pi execution and historical reference comparisons remain pending.
+Run `make qemu-utilities` for the default suite checks. They exercise ED's save-and-restart path, reopen and backup, PIP text and multi-extent binary copies, and PIP's original lowercase option. They also test a full or write-protected destination, cleanup and persistence. Physical Pi execution and historical reference comparisons remain pending.
 
 ### STAT, DUMP, COPY and DDT-ARM
 
