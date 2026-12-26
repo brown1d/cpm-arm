@@ -50,21 +50,30 @@ def verify_boot(data):
     return end
 
 
-def regression(mode):
-    log = Path("build/uart.log" if mode == "boot" else "build/console-uart.log")
+def regression(mode, *, card=None, expected_storage=None, log=None):
+    if log is None:
+        log = Path("build/uart.log" if mode == "boot" else "build/console-uart.log")
+    cmd = qemu_command("stdio")
+    if card is not None:
+        cmd += ["-drive", f"if=sd,format=raw,file={card}"]
     data = bytearray()
-    with subprocess.Popen(qemu_command("stdio"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           bufsize=0) as proc, selectors.DefaultSelector() as selector:
         selector.register(proc.stdout, selectors.EVENT_READ)
         try:
             read_until(proc, selector, data, lambda data: BOOT_END in data or b"FAIL" in data)
             end = verify_boot(data)
             if mode == "console":
-                read_until(proc, selector, data, lambda data: len(data) >= end + len(ECHO_BANNER))
-                if data[end:] != ECHO_BANNER:
+                read_until(proc, selector, data, lambda data: ECHO_BANNER in data[end:])
+                banner = data.find(ECHO_BANNER, end)
+                if banner < 0:
                     raise ValueError(f"unexpected console banner {bytes(data[end:])!r}")
+                if expected_storage is not None:
+                    actual = data[end:banner].decode("ascii").replace("\r", "").splitlines()
+                    if actual != expected_storage:
+                        raise ValueError(f"unexpected storage diagnostic {actual!r}, expected {expected_storage!r}")
                 proc.stdin.write(CONSOLE_INPUT)
-                end += len(ECHO_BANNER)
+                end = banner + len(ECHO_BANNER)
                 read_until(proc, selector, data, lambda data: len(data) >= end + len(CONSOLE_OUTPUT))
                 if data[end:] != CONSOLE_OUTPUT:
                     raise ValueError(f"unexpected echo {bytes(data[end:])!r}")

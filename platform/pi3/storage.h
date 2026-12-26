@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#ifndef CPM_PI3_STORAGE_H
+#define CPM_PI3_STORAGE_H
+
+#include <SDCard/emmc.h>
+#include <fatfs/ff.h>
+#include "../../bios/record_disk.h"
+
+class CSerialDevice;
+
+class PiStorage {
+public:
+    PiStorage(CInterruptSystem &interrupts, CTimer &timer);
+    void Initialize(CSerialDevice &uart, bool read_only = false);
+    cpm_disk_set &Drives() { return drives; }
+
+private:
+    CEMMCDevice card;
+    FATFS volume{};
+    FIL files[CPM_DRIVE_COUNT]{};
+    cpm_disk_set drives{};
+
+    static cpm_disk_result Open(void *, unsigned, const char *, int, uint64_t *, int *);
+    static cpm_disk_result Close(void *, unsigned);
+    static cpm_disk_result Read(void *, unsigned, uint32_t, void *);
+    static cpm_disk_result Write(void *, unsigned, uint32_t, const void *);
+    static cpm_disk_result Flush(void *, unsigned);
+};
+
+#endif

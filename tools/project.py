@@ -80,14 +80,16 @@ def compiler():
     return GCC_VERSION
 
 def build_id():
-    sources = [PI / n for n in ("main.cpp", "console.cpp", "console.h", "Makefile")]
+    sources = [PI / n for n in ("main.cpp", "console.cpp", "console.h", "storage.cpp", "storage.h", "libc/string.h", "Makefile")]
     sources += [Path(n) for n in ("bios/console_core.c", "bios/console.h", "bios/console_backend.h",
-                                  "apps/console_echo.c", "apps/console_echo.h", "Makefile")]
+                                  "apps/console_echo.c", "apps/console_echo.h", "Makefile",
+                                  "bios/record_disk.c", "bios/record_disk.h",
+                                  "build/disks/disk_geometry.h")]
     sources.extend(patch for _, patch, _, _ in CIRCLE_PATCHES)
     h = hashlib.sha256((CIRCLE + compiler()).encode())
     for src in sources:
         h.update(src.read_bytes())
-    return "p03-" + h.hexdigest()[:12]
+    return "p05-" + h.hexdigest()[:12]
 
 def validate(root):
     for name, checksum in FIRMWARE.items():
@@ -115,10 +117,11 @@ def run(task, *args):
         unpack("circle")
         for name, patch, original, expected in CIRCLE_PATCHES:
             apply_circle_patch(CIRCLE_LIB / name, patch, original, expected)
-        profile = f"{compiler()}\nRASPPI=3 AARCH=32 NO_PHYSICAL_COUNTER\n"
+        profile = f"{compiler()}\nRASPPI=3 AARCH=32 NO_PHYSICAL_COUNTER NO_SDHOST\n"
         stamp = Path("build/toolchain-profile")
         if not stamp.exists() or stamp.read_text() != profile:
-            for base in (PI, CIRCLE_LIB, *(CIRCLE_LIB / n for n in ("usb", "input", "fs"))):
+            for base in (PI, CIRCLE_LIB, *(CIRCLE_LIB / n for n in ("usb", "input", "fs")),
+                         Path("deps/circle/addon/SDCard"), Path("deps/circle/addon/fatfs")):
                 if any(base.glob("*.o")) or any(base.glob("*.a")):
                     raise ValueError("Toolchain or target changed or unknown. Run make clean and rebuild.")
             stamp.parent.mkdir(exist_ok=True)

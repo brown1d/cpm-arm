@@ -12,6 +12,7 @@
 #include "../../bios/console.h"
 #include "../../bios/console_backend.h"
 #include "console.h"
+#include "storage.h"
 
 namespace {
 class PiConsole {
@@ -69,13 +70,17 @@ private:
     CScreenDevice screen(options.GetWidth(), options.GetHeight());
     CInterruptSystem interrupts;
     CTimer timer(&interrupts);
+    PiStorage storage(interrupts, timer);
     CUSBHCIDevice usb(&interrupts, &timer, TRUE);
     PiConsole console(uart);
 
     if (screen.Initialize())
         console.screen = &screen;
-    if (interrupts.Initialize() && timer.Initialize() && usb.Initialize())
-        console.usb = &usb;
+    if (interrupts.Initialize() && timer.Initialize()) {
+        storage.Initialize(uart);
+        if (usb.Initialize())
+            console.usb = &usb;
+    }
 
     uart.SetOptions(0);
     cpm_console_bind(PiConsole::Read, PiConsole::Write, &console);

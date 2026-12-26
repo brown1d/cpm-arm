@@ -129,6 +129,19 @@ def publish(path, data):
                 raise ValueError(f"{path} differs from the generated fixture. Move it aside and retry.")
 
 
+def write_geometry():
+    path = OUTPUT / "disk_geometry.h"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
+        replacement = Path(temporary.name)
+        try:
+            temporary.write(geometry_header().encode("ascii"))
+            temporary.close()
+            replacement.replace(path)
+        finally:
+            replacement.unlink(missing_ok=True)
+
+
 def generate():
     for drive, name in DRIVES.items():
         path = OUTPUT / "DISKS" / name
@@ -189,9 +202,10 @@ def verify():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("generate", "verify"))
+    actions = {"generate": generate, "verify": verify, "geometry": write_geometry}
+    parser.add_argument("action", choices=actions)
     args = parser.parse_args()
     try:
-        {"generate": generate, "verify": verify}[args.action]()
+        actions[args.action]()
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error)) from None

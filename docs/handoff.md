@@ -1,4 +1,4 @@
-# Local handoff after phase 04
+# Local handoff after phase 05
 
 The user wants to develop a self-booting CP/M system for Raspberry Pi 3B/3B+ in local Codex on a Mac. The long-term goal is a direct A> prompt, native ARM programs and CP/M-80 compatibility. Use QEMU throughout. GitHub was considered and then dropped in favor of local Git. No remote or credentials are needed.
 
@@ -6,14 +6,15 @@ The user wants to develop a self-booting CP/M system for Raspberry Pi 3B/3B+ in 
 
 Commit d161ede is the original phases 01 and 02 bootstrap. The subsequent compiler update pins both C and C++ to the user-requested 16.2.0. See docs/plan.md for the original ten tasks and docs/progress.md for the source audit, upstream pins and verification. The reference log for 0.2 is prebuilt/uart.log. The phase 03 kernel prints READY and starts a temporary echo console. CP/M-M3 remains an audited source candidate for later integration. Its optional download is separate from the offline build.
 
-Circle initializes the Pi 3 in 32-bit mode. Register CDeviceNameService before initializing the PL011 serial port or startup can halt before the first message. UART0 on GPIO14/15 uses 115200 8N1. QEMU uses qemu-system-aarch64 with raspi3b and tests/entry.S to park secondary cores and enter AArch32 at 0x8000. This runs the same staged kernel as the Pi. QEMU bypasses the Pi firmware and FAT card boot. The working reference reports 1024 MiB total and 960 MiB ARM. Physical cold boot and all physical I/O remain unverified.
+Circle initializes the Pi 3 in 32-bit mode. Register CDeviceNameService before initializing the PL011 serial port or startup can halt before the first message. UART0 on GPIO14/15 uses 115200 8N1. QEMU uses qemu-system-aarch64 with raspi3b and tests/entry.S to park secondary cores and enter AArch32 at 0x8000. This runs the same staged kernel as the Pi. QEMU bypasses the Pi firmware boot and can attach FAT32 SD images to exercise the kernel's own storage path. The working reference reports 1024 MiB total and 960 MiB ARM. Physical cold boot and all physical I/O remain unverified.
 
 ## Run and continue
 
 1. Confirm the checkout, Git status and project instructions. On Apple Silicon use `make clean` when upgrading, then `make doctor` and `make -j6 test qemu`. The Makefile now selects Apple Clang and Homebrew GNU objcopy for the AArch64 stub. The kernel still uses GCC and G++ 16.2.0, and the original 0.2 rebuild notes are in docs/progress.md.
 2. Use `make qemu-interactive` for manual UART input. The portable interface is in bios/console.h. The Pi adapter provides USB keyboard input and mirrors output to UART and HDMI. Circle uses the BCM system timer on hardware and QEMU. The build applies checksum-verified patches to the extracted Circle source for key repeat and USB disconnect handling.
 3. Run `make disks` and `make check-disks` for the generated fixtures and host checks. `tools/disks.py` defines the geometry and generates the native M3 DPB initializer, cpmtools diskdefs and four images under `build/disks`. The card paths are `/CPM.INI` and `/DISKS/*.DSK`. The INI has a `[drives]` section and absolute FAT paths. See docs/compatibility.md for compatibility evidence and the remaining reference-system tests.
-4. Phase 05 is next. Mount FAT32, read the generated drive map and implement bounds-checked 128-byte record I/O and flush. Reuse the generated geometry and distinguish a missing system disk from missing optional drives. Physical phase 03 console checks remain pending.
+4. Phase 05 added the shared record API in bios/record_disk.h. Host files and the Circle/FatFs adapter share bounds, size and drive-map logic. Circle uses the Pi 3 EMMC controller via `NO_SDHOST` for the normal kernel and the QEMU SD path. Start a clean build when moving from phase 04. Run `make qemu-storage` with mtools to verify the same kernel's storage fingerprints against the host. Physical storage and console checks remain pending.
+5. Phase 06 is next. Connect the numbered CP/M-M3 BIOS services to the console and the mounted `PiStorage::Drives()`, keeping Circle and FatFs types inside the adapter. Use the generated DPB and verify the 16 MiB TPA does not overlap reserved regions. The selected M3 BIOS already supplies zero-based sector numbers with the identity translation table. Exercise numbered dispatch, DMA reads and writes, flush, and error handling, including the phase 06 compatibility criteria.
 
 ## Disk and program architecture
 
