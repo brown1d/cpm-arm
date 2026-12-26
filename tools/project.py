@@ -166,6 +166,19 @@ def run(task, *args):
         value = '#define BUILD_ID "' + build_id() + '"\n'
         if not header.exists() or header.read_text() != value:
             header.write_text(value)
+    elif task == "verify-m3":
+        require(Path("vendor/cpm-m3.tgz").is_file(), "missing local CP/M-M3 archive")
+        unpack("cpm-m3")
+    elif task == "prepare-dr-pip":
+        source = M3_OS.parent / "apps" / "dri-8k" / "pip.c"
+        pip_source = Path("build/dr-apps/pip.c")
+        with tempfile.TemporaryDirectory(dir=pip_source.parent) as tmp:
+            original = Path(tmp) / "original.c"
+            patched = Path(tmp) / "pip.c"
+            original.write_text(source.read_text())
+            subprocess.run(["patch", "-s", "-F", "0", "-o", patched, original,
+                            Path("apps/arm/dr-pip.patch")], check=True)
+            patched.replace(pip_source)
     elif task == "audit":
         unpack("cpm-m3")
         for line in Path("docs/audit-files.txt").read_text().splitlines():

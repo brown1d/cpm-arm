@@ -1,0 +1,23 @@
+--- a/pip.c
++++ b/pip.c
+@@ -2098,5 +2098,5 @@
+ size_memory()					/*   source and destination*/
+ {						/*   buffers		   */
+-	UWORD		freespace;
++	unsigned long	freespace;
+ 	static UWORD	allocated = 0;
+ 	static BYTE	*base;
+@@ -2106,7 +2106,10 @@
+ 		base = sbrk(0);			/*   can (even multiple of */
+ 						/*   SECSIZE)		   */
+-		allocated = (((BYTE *) &freespace - base) - SAFETY) &
+-			    (SECMSK  << 1);
+-		if (sbrk(allocated) == (BYTE *) -1)
++		/* ARM has a separate reserved stack. Bound the 16-bit buffer sizes. */
++		freespace = _base->freelen;
++		if (freespace > 0xff00)
++		    freespace = 0xff00;
++		allocated = freespace & ~0xffUL;
++		if (!allocated || sbrk(allocated) == (BYTE *) -1)
+ 		{
+ 			print("Can't allocate memory");

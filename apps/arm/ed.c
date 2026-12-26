@@ -9,35 +9,6 @@ static bool printable(unsigned char c)
     return c == '\t' || (c >= ' ' && c <= '~');
 }
 
-static bool command_line(char *command, size_t capacity)
-{
-    size_t length = 0;
-    size_t excess = 0;
-    for (;;) {
-        unsigned char c = get_key();
-        if (c == 3)
-            return false;
-        if (c == '\r') {
-            say("\r\n");
-            command[excess ? 0 : length] = 0;
-            return true;
-        }
-        if (c == '\b' && (length || excess)) {
-            if (excess)
-                --excess;
-            else
-                --length;
-            say("\b \b");
-        } else if (c >= ' ' && c <= '~') {
-            put_char(c);
-            if (length + 1 < capacity)
-                command[length++] = c >= 'a' && c <= 'z' ? c - ('a' - 'A') : c;
-            else
-                ++excess;
-        }
-    }
-}
-
 static bool insert(void)
 {
     size_t line_start = length;
@@ -164,7 +135,7 @@ void app_main(void *basepage)
     for (;;) {
         char line[8];
         say("*");
-        if (!command_line(line, sizeof line))
+        if (!read_command(line, sizeof line))
             return;
         const char *op = skip_spaces(line);
         if (*op == 'Q' && !*skip_spaces(op + 1))

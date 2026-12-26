@@ -36,6 +36,8 @@ Copy `TESTSYS.DSK` into the card's `DISKS` folder, point the A entry in `CPM.INI
 
 `make apps` also builds `ED.ARM`, `PIP.ARM` and `SYNC.ARM`. They are included on the disposable A: disk used by `make qemu-interactive`. Run `make qemu-utilities` for the editing, copying, sync and failure tests. [ED and PIP walkthrough](docs/utilities.md)
 
+Run `make dr-apps` for the native Digital Research ED, PIP and STAT ports and the native DUMP, COPY and DDT-ARM utilities. Try them on a disposable card with `make qemu-dr-interactive`. The Pi binaries are in `build/dr-apps`. [Commands and installation](docs/utilities.md#digital-research-arm-ports)
+
 Use `make check` to inspect the staged files without regenerating them. `make clean` removes generated build outputs. See [progress.md](docs/progress.md) for test results.
 
 ## CP/M disk fixtures

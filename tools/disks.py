@@ -32,6 +32,8 @@ LOGICAL_EXTENTS_PER_ENTRY = EXTENT_BYTES // (LOGICAL_EXTENT_RECORDS * RECORD_BYT
 DIRECTORY_MASK = ((1 << DIRECTORY_BLOCKS) - 1) << (16 - DIRECTORY_BLOCKS)
 
 OUTPUT = Path("build/disks")
+DR_IMAGE = Path("build/dr-apps/DRSYS.DSK")
+DR_APPS = ("ED.ARM", "PIP.ARM", "STAT.ARM", "DUMP.ARM", "COPY.ARM", "DDT.ARM")
 FORMAT = "cpm-arm"
 DRIVES = {"A": "SYSTEM.DSK", "B": "APPS.DSK", "C": "USER.DSK", "D": "DEV.DSK"}
 README = b"CP/M-ARM system disk\r\nThis is the drive A disk fixture.\r\n"
@@ -152,6 +154,15 @@ def generate():
     publish(OUTPUT / "disk_geometry.h", geometry_header().encode("ascii"))
 
 
+def generate_dr():
+    files = seeds("A")
+    files.update({name: (DR_IMAGE.parent / name).read_bytes() for name in DR_APPS})
+    for name in ("HELLO.ARM", "THUMB.ARM", "BIOSTEST.ARM", "SYNC.ARM"):
+        files[name] = (Path("build/apps") / name).read_bytes()
+    publish(DR_IMAGE, image_bytes(files))
+    print(f"A: {DR_IMAGE} ({IMAGE_BYTES:,} bytes)")
+
+
 def cpmtools(tool, *args):
     return subprocess.check_output([tool, "-f", FORMAT, *args], cwd=OUTPUT, text=True)
 
@@ -202,7 +213,7 @@ def verify():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    actions = {"generate": generate, "verify": verify, "geometry": write_geometry}
+    actions = {"generate": generate, "verify": verify, "geometry": write_geometry, "dr": generate_dr}
     parser.add_argument("action", choices=actions)
     args = parser.parse_args()
     try:

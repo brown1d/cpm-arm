@@ -68,6 +68,7 @@ bool parse_name(const char **text, struct file_name *name)
 }
 
 unsigned char get_key(void) { return bdos(6, 0xff); }
+bool key_pending(void) { return bdos(6, 0xfe) != 0; }
 void put_char(unsigned char c) { bdos(6, c); }
 
 void say(const char *text)
@@ -110,19 +111,19 @@ unsigned file_records(const struct file_name *name)
     return file.random[0] | (unsigned)file.random[1] << 8 | (unsigned)file.random[2] << 16;
 }
 
-static unsigned bios(unsigned short function, uint32_t parameter)
+unsigned bios_call(unsigned short function, uint32_t p1, uint32_t p2)
 {
     struct __attribute__((packed)) {
         uint16_t function;
         uint32_t p1, p2;
-    } block = {function, parameter, 0};
+    } block = {function, p1, p2};
     return bdos(50, (uintptr_t)&block);
 }
 
 const char *drive_error(const struct file_name *name, bool writing)
 {
     unsigned drive = name->drive - 1;
-    unsigned status = bios(CPM_ARM_BIOS_DRIVE_STATUS, drive);
+    unsigned status = bios_call(CPM_ARM_BIOS_DRIVE_STATUS, drive, 0);
     if (status == CPM_ARM_DRIVE_UNAVAILABLE)
         return "drive unavailable";
     if (writing && (status == CPM_ARM_DRIVE_READ_ONLY || (bdos(29, 0) & (1u << drive))))
@@ -132,7 +133,69 @@ const char *drive_error(const struct file_name *name, bool writing)
 
 const char *media_sync(void)
 {
-    return bios(21, 0) ? "media sync failed" : NULL;
+    return bios_call(21, 0, 0) ? "media sync failed" : NULL;
+}
+
+void reset_drives(unsigned mask)
+{
+    bdos(37, mask);
+}
+
+bool read_command(char *text, size_t capacity)
+{
+    size_t used = 0;
+    size_t excess = 0;
+    for (;;) {
+        unsigned char c = get_key();
+        if (c == 3)
+            return false;
+        if (c == '\r') {
+            text[excess ? 0 : used] = 0;
+            say("\r\n");
+            return true;
+        }
+        if (c == '\b' && (used || excess)) {
+            if (excess)
+                --excess;
+            else
+                --used;
+            say("\b \b");
+        } else if (c >= ' ' && c <= '~') {
+            put_char(c);
+            if (used + 1 < capacity)
+                text[used++] = c >= 'a' && c <= 'z' ? c - ('a' - 'A') : c;
+            else
+                ++excess;
+        }
+    }
+}
+
+void print_hex(uint32_t value, unsigned digits)
+{
+    while (digits) {
+        --digits;
+        put_char("0123456789ABCDEF"[(value >> (4 * digits)) & 15]);
+    }
+}
+
+void dump_line(uint32_t address, const unsigned char *bytes, size_t count)
+{
+    print_hex(address, 8);
+    say(": ");
+    for (size_t i = 0; i < 16; ++i) {
+        if (i < count) {
+            print_hex(bytes[i], 2);
+            put_char(' ');
+        } else {
+            say("   ");
+        }
+    }
+    put_char('|');
+    for (size_t i = 0; i < count; ++i) {
+        unsigned char c = bytes[i];
+        put_char(c >= ' ' && c <= '~' ? c : '.');
+    }
+    say("|\r\n");
 }
 
 static bool rename_file(const struct file_name *from, const struct file_name *to)

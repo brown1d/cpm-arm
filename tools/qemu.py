@@ -27,8 +27,8 @@ def qemu_command(serial, kernel=BOOT / IMAGE):
     return cmd
 
 
-def read_until(proc, selector, data, done):
-    deadline = time.monotonic() + 10
+def read_until(proc, selector, data, done, timeout=10):
+    deadline = time.monotonic() + timeout
     while not done(data) and len(data) < 16384 and time.monotonic() < deadline:
         if selector.select(0.1):
             block = proc.stdout.read(1024)

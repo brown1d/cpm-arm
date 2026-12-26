@@ -9,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from disks import DRIVES, OUTPUT, image_bytes, seeds
+from disks import DRIVES, DR_IMAGE, OUTPUT, image_bytes, seeds
 from project import BOOT, validate
 from qemu import qemu_command, read_until, regression
 from qemu_storage import make_card
@@ -30,11 +30,11 @@ def independent_readme(image, destination):
     return contents.partition(b"\x1a")[0]
 
 
-def command(proc, selector, transcript, data, prompt):
+def command(proc, selector, transcript, data, prompt, timeout=10):
     start = len(transcript)
     proc.stdin.write(data)
     read_until(proc, selector, transcript,
-               lambda seen: len(seen) > start and seen.endswith(prompt))
+               lambda seen: len(seen) > start and seen.endswith(prompt), timeout=timeout)
     result = bytes(transcript[start:])
     if not result.endswith(prompt):
         raise ValueError(f"{data!r} did not reach {prompt!r}: {result!r}")
@@ -108,12 +108,15 @@ def main(mode):
     with tempfile.TemporaryDirectory(dir="build") as tmp:
         work = Path(tmp)
         card = work / "card.img"
-        if mode == "interactive":
-            system = work / "system.dsk"
-            files = seeds("A")
-            for name in ("HELLO.ARM", "BIOSTEST.ARM", "ED.ARM", "PIP.ARM", "SYNC.ARM"):
-                files[name] = (Path("build/apps") / name).read_bytes()
-            system.write_bytes(image_bytes(files))
+        if mode in ("interactive", "dr-interactive"):
+            if mode == "dr-interactive":
+                system = DR_IMAGE
+            else:
+                system = work / "system.dsk"
+                files = seeds("A")
+                for name in ("HELLO.ARM", "BIOSTEST.ARM", "ED.ARM", "PIP.ARM", "SYNC.ARM"):
+                    files[name] = (Path("build/apps") / name).read_bytes()
+                system.write_bytes(image_bytes(files))
             make_card(card, {**fixtures, DRIVES["A"]: system})
             return subprocess.call(qemu_command("mon:stdio") +
                                    ["-drive", f"if=sd,format=raw,file={card}"])

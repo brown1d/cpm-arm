@@ -15,7 +15,7 @@ AARCH64_AS ?= aarch64-linux-gnu-as
 AARCH64_OBJCOPY ?= aarch64-linux-gnu-objcopy
 endif
 
-.PHONY: all doctor audit kernel bootdir check disks check-disks apps test qemu qemu-boot qemu-console qemu-interactive qemu-storage qemu-ccp qemu-native qemu-utilities release release-source verify qemu-release clean
+.PHONY: all doctor audit kernel m3-input bootdir check disks check-disks apps dr-apps dr-disk test qemu qemu-boot qemu-console qemu-interactive qemu-dr-interactive qemu-storage qemu-ccp qemu-native qemu-utilities qemu-dr-utilities release release-source verify qemu-release clean
 all: test qemu
 doctor:
 	$(PY) tools/project.py doctor "$(AARCH64_AS)" "$(AARCH64_OBJCOPY)"
@@ -23,7 +23,7 @@ audit:
 	$(PY) tools/project.py $@
 build/disks/disk_geometry.h: tools/disks.py
 	$(PY) tools/disks.py geometry
-kernel: build/disks/disk_geometry.h
+kernel: build/disks/disk_geometry.h m3-input
 	$(PY) tools/project.py prepare
 	@set -e; for dir in $(CIRCLE_LIB_DIRS); do $(MAKE) -C "$$dir" $(TARGET_FLAGS); done
 	$(MAKE) -C platform/pi3 $(TARGET_FLAGS)
@@ -37,6 +37,45 @@ disks: build/disks/disk_geometry.h
 check-disks: disks
 	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/disks.py verify
 apps: build/apps/HELLO.ARM build/apps/BIOSTEST.ARM build/apps/ED.ARM build/apps/PIP.ARM build/apps/SYNC.ARM
+DR_SRC = deps/cpm-m3/CPM-M3/target/apps/dri-8k
+DR_FLAGS = -mcpu=cortex-a53 -marm -mfloat-abi=soft -std=gnu89 -ffreestanding -fno-strict-aliasing -fwrapv -fsigned-char -fpack-struct -I$(DR_SRC)
+dr-apps: build/dr-apps/ED.ARM build/dr-apps/PIP.ARM build/dr-apps/STAT.ARM build/dr-apps/DUMP.ARM build/dr-apps/COPY.ARM build/dr-apps/DDT.ARM
+dr-disk: dr-apps apps build/apps/THUMB.ARM
+	$(PY) tools/disks.py dr
+m3-input:
+	$(PY) tools/project.py verify-m3
+build/dr-apps/input: vendor/cpm-m3.tgz | m3-input
+	mkdir -p build/dr-apps
+	touch $@
+build/dr-apps/ed.o: build/dr-apps/input apps/arm/dr_runtime.h | m3-input
+	arm-none-eabi-gcc $(DR_FLAGS) -O0 -include apps/arm/dr_runtime.h -Dsetjmp=dr_setjmp -Dlongjmp=dr_longjmp -c $(DR_SRC)/ed.c -o $@
+build/dr-apps/stat.o build/dr-apps/qsort.o: build/dr-apps/%.o: build/dr-apps/input | m3-input
+	arm-none-eabi-gcc $(DR_FLAGS) -O0 -c $(DR_SRC)/$*.c -o $@
+build/dr-apps/pip.c: apps/arm/dr-pip.patch build/dr-apps/input | m3-input
+	$(PY) tools/project.py prepare-dr-pip
+build/dr-apps/pip.o: build/dr-apps/pip.c apps/arm/dr_runtime.h | m3-input
+	arm-none-eabi-gcc $(DR_FLAGS) -O0 -include apps/arm/dr_runtime.h -Dsetjmp=dr_setjmp -Dlongjmp=dr_longjmp -c $< -o $@
+build/dr-apps/runtime.o: apps/arm/dr_runtime.c cpm/arm_abi.h build/dr-apps/input
+	arm-none-eabi-gcc $(DR_FLAGS) -O2 -Wall -Wextra -Werror -c $< -o $@
+build/dr-apps/context.o: apps/arm/dr_context.S
+	mkdir -p build/dr-apps
+	arm-none-eabi-gcc -mcpu=cortex-a53 -marm -c $< -o $@
+build/dr-apps/ED.ARM: build/dr-apps/ed.o
+build/dr-apps/PIP.ARM: build/dr-apps/pip.o
+build/dr-apps/STAT.ARM: build/dr-apps/stat.o build/dr-apps/qsort.o
+build/dr-apps/ED.ARM build/dr-apps/PIP.ARM build/dr-apps/STAT.ARM: build/apps/start.o build/dr-apps/context.o build/dr-apps/runtime.o apps/arm/image.ld
+	arm-none-eabi-ld --no-warn-rwx-segments -T apps/arm/image.ld $(filter %.o,$^) -o $@.elf
+	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
+build/dr-apps/copy.o: build/disks/disk_geometry.h
+build/dr-apps/dump.o build/dr-apps/copy.o build/dr-apps/ddt.o: build/dr-apps/%.o: apps/arm/%.c apps/arm/utility.h cpm/arm_abi.h
+	mkdir -p build/dr-apps
+	arm-none-eabi-gcc -mcpu=cortex-a53 -marm -Os -std=c11 -Wall -Wextra -Werror -ffreestanding -ffunction-sections -fdata-sections -Ibuild/disks -c $(filter %.c,$^) -o $@
+build/dr-apps/DUMP.ARM: build/dr-apps/dump.o
+build/dr-apps/COPY.ARM: build/dr-apps/copy.o
+build/dr-apps/DDT.ARM: build/dr-apps/ddt.o
+build/dr-apps/DUMP.ARM build/dr-apps/COPY.ARM build/dr-apps/DDT.ARM: build/apps/start.o build/apps/utility.o apps/arm/image.ld
+	arm-none-eabi-ld --no-warn-rwx-segments --gc-sections -T apps/arm/image.ld $(filter %.o,$^) -o $@.elf
+	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
 build/apps/hello.o build/apps/thumb.o: apps/arm/hello.S
 build/apps/biostest.o: apps/arm/biostest.S
 build/apps/native_abi.o: tests/native_abi.S
@@ -85,10 +124,15 @@ qemu-storage: bootdir build/entry.bin disks
 qemu-ccp qemu-interactive: bootdir build/entry.bin disks
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_ccp.py $(@:qemu-%=%)
 qemu-interactive: apps
+qemu-dr-interactive: bootdir build/entry.bin disks dr-disk
+	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_ccp.py dr-interactive
 qemu-native: bootdir build/entry.bin disks apps build/apps/THUMB.ARM build/apps/ABITEST.ARM
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_native.py
 qemu-utilities: bootdir build/entry.bin disks apps
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_utilities.py
+qemu-dr-utilities: bootdir build/entry.bin disks apps dr-apps
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_dr_utilities.py
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_extra_utilities.py
 release: bootdir apps build/apps/THUMB.ARM build/apps/ABITEST.ARM
 	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/release.py stage
 release-source:
