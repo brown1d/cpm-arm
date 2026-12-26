@@ -2,7 +2,7 @@
 
 ## Address space and entry
 
-CP/M-ARM runs bare-metal, little-endian AArch32 on the Raspberry Pi 3. The linker reserves the TPA at `[0x00400000, 0x01400000)`. Code and initialized data are linked for a fixed image address of `0x00400100`. The program and its zero-initialized storage must end by `0x013fc000`, where the 16 KiB stack starts. The program supplies any BSS initialization. There is no automatic heap allocation.
+CP/M-ARM runs bare-metal, little-endian AArch32 on the Raspberry Pi 3. The linker reserves the TPA at `[0x00400000, 0x01400000)`. Version 1 links code and initialized data at `0x00400100`. Version 2 can use the checked TPA placements described below. The program and its BSS must end by `0x013fc000`, where the 16 KiB stack starts. Version 1 startup clears its own BSS. CLIB supplies startup and allocation for C programs.
 
 On entry, R0 points to the 256-byte base page and SP starts at `0x01400000`, aligned to eight bytes. The entry pointer's low bit selects Thumb when set, or ARM when clear. A32 instructions require four-byte alignment and Thumb instructions require two-byte alignment. LR points to the resident warm-boot return path. Other registers are unspecified. Use AAPCS32 at call boundaries and preserve LR before making nested calls if returning through it. Each native program runs in the kernel's privileged address space. Run executables you trust.
 
@@ -33,7 +33,7 @@ The kernel cleans the data cache and invalidates the instruction cache and branc
 | 0x08, 0x0c | Image base and initialized byte count, including header |
 | 0x10, 0x14 | Separate data base and size. Version 1 uses the image end and zero. |
 | 0x18, 0x1c | BSS base and size. Version 1 uses the image end and zero. |
-| 0x20 | Free bytes between the initialized image and stack reservation |
+| 0x20 | Free bytes between the image or declared BSS end and the stack reservation |
 | 0x24 | Drive the image was loaded from (1=A) |
 | 0x28 | Callable BDOS pointer |
 | 0x2c, 0x30 | Entry pointer and initial SP |
@@ -47,3 +47,7 @@ Load the BDOS pointer from offset `0x28` and call it with `BLX`. Pass the functi
 For storage status, BIOS function 24 takes the zero-based drive in P1 and returns 0 for writable, 1 for storage write protection or 2 for unavailable. Check BDOS 29 separately for software write protection. BIOS function 21 flushes all mounted images and returns 0 on success or 1 if any flush fails.
 
 Build `HELLO.ARM` and `BIOSTEST.ARM` with `make apps`. Use the sample header and linker script for assembly transients. [HELLO source](../apps/arm/hello.S) · [BIOSTEST source](../apps/arm/biostest.S) · [Linker script](../apps/arm/image.ld) · [Compatibility tests](compatibility.md#cross-architecture-assembly-tests)
+
+## Version 2 images and debugger
+
+LOARM `-R` adds a checked relocation table and BSS metadata to the version 1 header fields. RELOC rebases an image at a permitted address in the TPA. The base page and stack retain their ABI addresses, and the loader clears the version 2 BSS before transfer. The local debugger uses BDOS 253 to start a resident session for a checked ARM image. See the [format and debugger](development.md).

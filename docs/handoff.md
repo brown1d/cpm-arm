@@ -1,4 +1,4 @@
-# Local handoff after phase 13
+# Local handoff after phase 18
 
 The user wants to develop a self-booting CP/M system for Raspberry Pi 3B/3B+ in local Codex on a Mac. The long-term goal is a direct A> prompt, native ARM programs and CP/M-80 compatibility. Use QEMU throughout. GitHub was considered and then dropped in favor of local Git. No remote or credentials are needed.
 
@@ -23,19 +23,19 @@ The user first reported a rainbow splash stall and later reported a keyboard lay
 9. Phase 10 stages the private local SD kit with `make release`. The verified kit is `build/releases/cpm-arm-local-p10-938fcbaf0811-eea9625fb8f8`. `make verify` reads the latest kit or accepts `RELEASE_DIR`. `make release-source` stages the separate source distribution. QEMU runs the staged kernel and images via `make qemu-release`, recording separate startup and cold-start transcripts plus hashes under `build/release-evidence`. The kit contains the compatibility matrix and installation instructions.
 10. Finish the phase 10 physical check on a confirmed spare card. The mounted `PI` volume already contained a CP/M installation and four images, and no Pi UART device was available. The volume was left untouched. Stage the kit's `SD` contents on the spare, record HDMI/USB and serial-only cold boots, and confirm note persistence after power-off. Then update the release matrix. Historical CP/M-80 and CP/M-68K comparisons are still unrun.
 11. Digital Research ED, PIP and STAT and the native DUMP, COPY and DDT-ARM utilities are now the default in `make apps`, `make release` and `make qemu-interactive`. Run `make qemu-utilities` for their regressions or `make qemu-release` for the staged package. Use `make phase09-apps` and `make qemu-phase09-utilities` for the earlier subsets.
-12. Phases 11–13 deliver ASARM, LOARM and ARARM. Run `make qemu-toolchain` for the native toolchain and GNU Arm format tests. The default local kit and interactive image include the [CCP demonstration](native-tools.md). Use `make qemu-release` to verify that a demo built on the kit still runs after a cold boot. The next numbered phase is SIZEARM. Reuse `apps/toolchain/elf.c`, `archive.c` and the LOARM map in phase 14. See the [native development tools roadmap](native-tools-plan.md). Exercise the tools on a physical Pi when a spare card is available.
+12. Phases 11–13 deliver ASARM, LOARM and ARARM. Run `make qemu-toolchain` for the native toolchain and GNU Arm format tests. The default local kit and interactive image include the [CCP demonstration](native-tools.md). Use `make qemu-release` to verify that a demo built on the kit still runs after a cold boot. The [native development tools roadmap](native-tools-plan.md) records the acceptance criteria. Exercise the tools on a physical Pi when a spare card is available.
 
-## CLIB and cross-development SDK
+## Native development tools
 
-Phase 17 requires one GNU-compatible target runtime for both native CP/M and external macOS/Linux/Docker cross-development. Use the same headers, ELF startup object and CLIB.A with LOARM/ARARM and unmodified arm-none-eabi GNU tools; package a standalone SDK and verify bidirectional linking plus execution. Phase 17 bootstraps C runtime objects with GCC as necessary; phase 18 ports an existing compiler (TinyCC first) for native C compilation, with no custom compiler frontend or backend. Use compile-only ELF output and LOARM/CLIB initially; self-rebuilding the compiler is a follow-on gate. See the [expanded phase 17 plan](native-tools-plan.md#17--clib-shared-native-and-gnu-cross-development-c-runtime). This does not change the next numbered task.
+Phases 14–18 ship SIZEARM, RELOC, resident DDT execution, CLIB and TinyCC. Run `make qemu-devtools qemu-sdk` for runtime, debugger and cross-toolchain checks. The SDK includes the same `CRT0.O` and `CLIB.A` as the CP/M disk. GCC on macOS and Linux, and GCC in the pinned container, generated identical sample images. The native suite recompiled the runtime C modules and rebuilt the archive with ARARM using the shared low-level helper object. See the [tool guide](development.md) and [SDK reference](../sdk/README.md). Next checks are physical Pi acceptance and a second-generation TinyCC bootstrap. Rebuilding the helper assembly on target is also pending.
 
 ## Open defects
 
-BUG-01 has a USB report-loss fix. Run `make test-keyboard qemu-keyboard` for the host fault injection and QEMU USB acceptance. Use the [bug register](bugs.md) to run the original reproduction on a spare Pi card and record the keyboard, build and UART transcript. Keep BUG-01 open until that hardware check passes.
+BUG-01 still occurs on a physical Pi running the earlier USB report-loss fix. Run `make test-keyboard qemu-keyboard` for the host fault injection and QEMU USB acceptance. Use the [bug register](bugs.md) to run the original reproduction on a spare Pi card and record the keyboard, build and UART transcript. Keep BUG-01 open until that hardware check passes.
 
 ## Feature track
 
-See [feature-plan.md](feature-plan.md) for FEAT-01 (configurable terminal emulations and independent geometry, default 80x25), FEAT-02 (resident configurable-break monitor and safe disk swaps), and FEAT-03 (USB disk-image hotplug). These are new planned workstreams; phase 14 is the next numbered native toolchain task. Coordinate FEAT-02 with phase 16 DDT-ARM, and require a safe CCP boundary for disk mapping changes. The existing SD mappings and physical acceptance requirements remain unchanged.
+See [feature-plan.md](feature-plan.md) for FEAT-01 (configurable terminal emulations and independent geometry, default 80x25), FEAT-02 (resident configurable-break monitor and safe disk swaps), and FEAT-03 (USB disk-image hotplug). These are independent workstreams. Reuse the resident DDT-ARM context mechanism where it fits FEAT-02, and require a safe CCP boundary for disk mapping changes. The existing SD mappings and physical acceptance requirements remain unchanged.
 
 ## Disk and program architecture
 

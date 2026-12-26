@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "archive.h"
-#include "../../cpm/arm_abi.h"
+#include "../../cpm/arm_image.h"
 
 enum {
-    IMAGE_BASE = 0x00400100, STACK_BASE = 0x013fc000, OBJECTS = 64,
+    IMAGE_BASE = ARM_IMAGE_BASE, STACK_BASE = ARM_STACK_BASE, OBJECTS = 64,
     LIBRARIES = 8, SYMBOLS = 2048, MAP_BYTES = 128 * 1024
 };
 
@@ -31,7 +31,10 @@ static struct library libraries[LIBRARIES];
 static struct global globals[SYMBOLS];
 static unsigned object_count, library_count, global_count;
 static uint8_t inputs[2 * TK_INPUT], image[2 * TK_INPUT], map[MAP_BYTES];
-static uint32_t image_end, bss_start, memory_end;
+static uint32_t image_end, bss_start, memory_end, segment_bytes[4];
+static bool relocatable;
+static uint8_t sites[sizeof image / 32];
+static uint32_t relocations;
 static const char *where, *detail, *archive_name;
 
 static unsigned global_find(const char *name)
@@ -135,7 +138,7 @@ static unsigned section_class(struct elf_section s)
 
 static const char *layout(void)
 {
-    uint32_t at = IMAGE_BASE + CPM_ARM_HEADER_BYTES;
+    uint32_t at = IMAGE_BASE + (relocatable ? ARM_RELOC_HEADER : CPM_ARM_HEADER_BYTES);
     bss_start = 0;
     for (unsigned group = 0; group < 4; ++group) {
         if (group == 3) image_end = at;
@@ -161,6 +164,7 @@ static const char *layout(void)
                     if (!range(sizeof image, at - IMAGE_BASE, s.size)) return "initialized image exceeds working memory";
                     memcpy(image + at - IMAGE_BASE, obj->elf.file.data + s.offset, s.size);
                 }
+                segment_bytes[group] += s.size;
                 at += s.size;
             }
         }
@@ -197,6 +201,15 @@ static const char *symbol_value(const struct object *obj, struct elf_symbol sym,
     if ((sym.info & 15) == T_FUNC && (sym.value & 3)) return "unsupported Thumb or unaligned function";
     *value = obj->address[sym.section] + sym.value;
     return NULL;
+}
+
+static bool rebased_symbol(struct elf_symbol sym, const char *name)
+{
+    unsigned slot = sym.info >> 4 == B_LOCAL ? 0 : global_find(name);
+    if (slot) sym = elf_symbol(&objects[globals[slot].object].elf, globals[slot].symbol);
+    if (sym.section) return sym.section < SEC_ABS;
+    uint32_t value;
+    return linker_symbol(name, &value) && !same(name, "__image_size");
 }
 
 static const char *apply_relocations(void)
@@ -244,9 +257,21 @@ static const char *apply_relocations(void)
                 uint32_t place = base + offset;
                 uint8_t *site = image + place - IMAGE_BASE;
                 uint32_t word = get32(site);
-                if (type == R_ABS32) put32(site, word + value);
-                else if (type == R_REL32) put32(site, word + value - place);
-                else if (type == R_CALL || type == R_JUMP24) {
+                bool moves = rebased_symbol(sym, detail);
+                if (relocatable && type != R_ABS32 && !moves)
+                    return "PC-relative reference to a fixed address";
+                if (type == R_ABS32) {
+                    if (relocatable && moves) {
+                        uint32_t offset = place - IMAGE_BASE;
+                        uint8_t mask = 1u << (offset / 4 % 8);
+                        if ((offset & 3) || (sites[offset / 32] & mask))
+                            return "unaligned or duplicate relocation site";
+                        sites[offset / 32] |= mask;
+                        ++relocations;
+                    }
+                    put32(site, word + value);
+                } else if (type == R_REL32) put32(site, word + value - place);
+                else if (type == R_CALL || type == R_JUMP24 || type == R_PC24) {
                     if (!(target.flags & F_EXEC) || (place & 3) ||
                         (word & 0x0e000000u) != 0x0a000000u || (word >> 28) == 15 ||
                         (type == R_CALL && (word >> 24) != 0xeb))
@@ -276,7 +301,7 @@ static void map_hex(struct writer *w, uint32_t value)
 
 static void make_map(struct writer *w, uint32_t entry)
 {
-    map_text(w, "LOARM version 1\r\nENTRY ");
+    map_text(w, relocatable ? "LOARM version 2\r\nENTRY " : "LOARM version 1\r\nENTRY ");
     map_hex(w, entry);
     map_text(w, "\r\nIMAGE ");
     map_hex(w, IMAGE_BASE);
@@ -288,6 +313,11 @@ static void make_map(struct writer *w, uint32_t entry)
     map_hex(w, memory_end - bss_start);
     map_text(w, "\r\nSTACK ");
     map_hex(w, STACK_BASE);
+    map_text(w, "\r\nSEGMENTS");
+    for (unsigned group = 0; group < 4; ++group) {
+        w8(w, ' ');
+        map_hex(w, segment_bytes[group]);
+    }
     map_text(w, "\r\n\r\nADDRESS  SIZE     SECTION OBJECT\r\n");
     for (unsigned o = 0; o < object_count; ++o) {
         const struct object *obj = &objects[o];
@@ -314,9 +344,14 @@ static void make_map(struct writer *w, uint32_t entry)
 static const char *run(const char *tail)
 {
     static char filenames[OBJECTS][13];
+    tail = skip_spaces(tail);
+    if (starts(tail, "-R ")) {
+        relocatable = true;
+        tail = skip_spaces(tail + 2);
+    }
     struct file_name output;
     if (!parse_name(&tail, &output) || !extension(&output, "ARM") || !take(&tail, '=') || !*tail)
-        return "usage: LOARM OUT.ARM=FILE.O[,FILE.O|LIB.A ...]";
+        return "usage: LOARM [-R] OUT.ARM=FILE.O[,FILE.O|LIB.A ...]";
     uint32_t used = 0;
     while (*tail) {
         struct file_name input;
@@ -377,12 +412,30 @@ static const char *run(const char *tail)
     put32(image + 4, CPM_ARM_TAG);
     put32(image + 8, IMAGE_BASE);
     put32(image + 12, entry);
-    put32(image + 16, CPM_ARM_FORMAT);
-    put32(image + 20, image_end - IMAGE_BASE);
+    uint32_t initialized = image_end - IMAGE_BASE;
+    put32(image + 16, relocatable ? ARM_RELOC_FORMAT : CPM_ARM_FORMAT);
+    put32(image + 20, initialized);
+    uint32_t bytes = initialized;
+    if (relocatable) {
+        if (!range(sizeof image, initialized, relocations * 4))
+            return "relocation table exceeds working memory";
+        put32(image + 24, bss_start - IMAGE_BASE);
+        put32(image + 28, memory_end - bss_start);
+        put32(image + 32, relocations);
+        for (uint32_t offset = ARM_RELOC_HEADER; offset + 4 <= initialized; offset += 4) {
+            if (!(sites[offset / 32] & (1u << (offset / 4 % 8)))) continue;
+            put32(image + bytes, offset);
+            bytes += 4;
+        }
+        struct arm_image header;
+        if (arm_image_header(image, bytes, &header) ||
+            arm_image_relocate(image, &header, IMAGE_BASE))
+            return "invalid relocatable image or absolute target";
+    }
     struct writer listing = {map, 0, sizeof map, false};
     make_map(&listing, entry);
     if (listing.failed) return "link map exceeds working memory";
-    error = write_link(&output, (struct bytes){image, image_end - IMAGE_BASE},
+    error = write_link(&output, (struct bytes){image, bytes},
                        (struct bytes){map, listing.size});
     if (!error) say("LOARM: executable and map synced\r\n");
     return error;

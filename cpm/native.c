@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-#include "arm_abi.h"
+#include "arm_image.h"
 #include "native.h"
 #include "session.h"
 #include <cpm.h>
@@ -7,17 +7,8 @@
 #include <stdint.h>
 #include <string.h>
 
-enum {
-    LOAD_BAD_HEADER = 1, LOAD_READ_ERROR = 2, LOAD_WRONG_ARCH = 4,
-    LOAD_WRONG_REGION = 5, LOAD_INVALID_ENTRY = 7, LOAD_TOO_LARGE = 8,
-    RECORD_BYTES = 128
-};
+enum { RECORD_BYTES = 128 };
 
-struct arm_header {
-    uint32_t branch, tag, region, entry, format, size;
-};
-
-_Static_assert(sizeof(struct arm_header) == CPM_ARM_HEADER_BYTES, "ARM file header");
 _Static_assert(sizeof(cpm_basepage_t) == 0x100, "M3 base page");
 _Static_assert(sizeof(cpm_fcb_t) == 36, "M3 FCB");
 _Static_assert(offsetof(cpm_basepage_t, bdos) == CPM_ARM_BDOS_OFFSET, "M3 BDOS");
@@ -43,42 +34,20 @@ void cpm_reset_native(void)
     running = 0;
 }
 
-static unsigned short check_header(const struct arm_header *header, uintptr_t region,
-                                   size_t capacity)
-{
-    if (header->tag != CPM_ARM_TAG)
-        return LOAD_WRONG_ARCH;
-    if (header->region != region)
-        return LOAD_WRONG_REGION;
-    if (header->format != CPM_ARM_FORMAT || header->size < sizeof *header)
-        return LOAD_BAD_HEADER;
-    if (header->size > capacity)
-        return LOAD_TOO_LARGE;
-
-    uintptr_t entry = header->entry & ~(uintptr_t)1;
-    unsigned width = header->entry & 1 ? 2 : 4;
-    if (entry % width || entry < region + sizeof *header ||
-        entry - region > header->size - width)
-        return LOAD_INVALID_ENTRY;
-    return 0;
-}
-
-static unsigned short read_image(cpm_lpb_t *load, unsigned char *image, size_t capacity,
-                                 struct arm_header *header)
+static unsigned short read_image(cpm_lpb_t *load, struct arm_image *header)
 {
     unsigned char record[RECORD_BYTES];
     uintptr_t fcb = (uintptr_t)load->fcb;
     bdos(bdos_setdmaaddress_c, (uintptr_t)record);
-    unsigned int status = bdos(bdos_readsequential_c, fcb);
+    unsigned status = bdos(bdos_readsequential_c, fcb);
     if (status)
-        return status == 1 ? LOAD_BAD_HEADER : LOAD_READ_ERROR;
+        return status == 1 ? ARM_IMAGE_HEADER : ARM_IMAGE_IO;
 
-    memcpy(header, record, sizeof *header);
-    status = check_header(header, (uintptr_t)image, capacity);
-    if (status)
-        return status;
-
-    size_t remaining = header->size;
+    status = arm_image_header(record, sizeof record, header);
+    if (status) return status;
+    unsigned char *start = (unsigned char *)(uintptr_t)header->base;
+    unsigned char *image = start;
+    size_t remaining = header->file_bytes;
     for (;;) {
         size_t count = remaining < sizeof record ? remaining : sizeof record;
         memcpy(image, record, count);
@@ -87,12 +56,19 @@ static unsigned short read_image(cpm_lpb_t *load, unsigned char *image, size_t c
 
         status = bdos(bdos_readsequential_c, fcb);
         if (!remaining) {
-            if (status == 1)
-                return 0;
-            return status == 0 ? LOAD_BAD_HEADER : LOAD_READ_ERROR;
+            if (status == 1) {
+                unsigned error = arm_image_relocate(start, header, header->base);
+                if (!error && header->version == ARM_RELOC_FORMAT) {
+                    uint32_t end = header->bss_offset + header->bss_bytes;
+                    if (end < header->file_bytes) end = header->file_bytes;
+                    memset(start + header->initialized, 0, end - header->initialized);
+                }
+                return error;
+            }
+            return status == 0 ? ARM_IMAGE_HEADER : ARM_IMAGE_IO;
         }
         if (status)
-            return LOAD_READ_ERROR;
+            return ARM_IMAGE_IO;
     }
 }
 
@@ -100,37 +76,39 @@ static unsigned short read_image(cpm_lpb_t *load, unsigned char *image, size_t c
 unsigned short pgmld(void *request, void *dma)
 {
     if (running)
-        return LOAD_BAD_HEADER;
+        return ARM_IMAGE_HEADER;
     pending_entry = 0;
     if (!request)
-        return LOAD_BAD_HEADER;
+        return ARM_IMAGE_HEADER;
     cpm_lpb_t *load = request;
     load->basepage = NULL;
     if (!load->fcb || (load->fcb[9] & 0x7f) != 'A' ||
         (load->fcb[10] & 0x7f) != 'R' || (load->fcb[11] & 0x7f) != 'M' || load->flags)
-        return LOAD_BAD_HEADER;
+        return ARM_IMAGE_HEADER;
 
     uintptr_t base = (uintptr_t)__cpm_tpa_start;
     uintptr_t top = (uintptr_t)__cpm_tpa_end;
-    if (load->tpabase != base || load->tpatop != top)
-        return LOAD_WRONG_REGION;
+    if (load->tpabase != base || load->tpatop != top ||
+        base + sizeof(cpm_basepage_t) != ARM_IMAGE_BASE || top - CPM_ARM_STACK_BYTES != ARM_STACK_BASE)
+        return ARM_IMAGE_REGION;
 
     cpm_basepage_t *page = (cpm_basepage_t *)base;
-    unsigned char *image = (unsigned char *)(base + sizeof *page);
-    size_t capacity = top - CPM_ARM_STACK_BYTES - (uintptr_t)image;
-    struct arm_header header;
-    unsigned short status = read_image(load, image, capacity, &header);
+    struct arm_image header;
+    unsigned short status = read_image(load, &header);
     bdos(bdos_setdmaaddress_c, (uintptr_t)dma);
     if (status)
         return status;
 
+    unsigned char *image = (unsigned char *)(uintptr_t)header.base;
     memset(page, 0, sizeof *page);
     page->tpabase = (void *)base;
     page->tpatop = (void *)top;
     page->textbase = image;
-    page->textlen = header.size;
-    page->database = page->bssbase = image + header.size;
-    page->freelen = capacity - header.size;
+    page->textlen = header.initialized;
+    page->database = image + header.initialized;
+    page->bssbase = image + header.bss_offset;
+    page->bsslen = header.bss_bytes;
+    page->freelen = ARM_STACK_BASE - header.base - header.bss_offset - header.bss_bytes;
     page->loadedfrom = load->fcb[0] ? load->fcb[0] : bdos(bdos_getcurrentdisk_c, 0) + 1;
     page->bdos = bdos;
     page->entry = (void (*)(cpm_basepage_t *))header.entry;
@@ -143,7 +121,7 @@ unsigned short pgmld(void *request, void *dma)
 unsigned int glue_enterprogram(cpm_basepage_t *page)
 {
     if (!pending_entry || (uintptr_t)page != (uintptr_t)__cpm_tpa_start)
-        return LOAD_INVALID_ENTRY;
+        return ARM_IMAGE_ENTRY;
 
     uintptr_t entry = pending_entry;
     pending_entry = 0;
@@ -165,7 +143,7 @@ unsigned short glue_loadcom(void)
         return status;
     if (closed > 3) {
         pending_entry = 0;
-        return LOAD_READ_ERROR;
+        return ARM_IMAGE_IO;
     }
 
     cpm_basepage_t *page = load.basepage;

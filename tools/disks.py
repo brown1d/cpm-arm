@@ -36,6 +36,12 @@ OUTPUT = Path("build/disks")
 DR_APPS = ("ED.ARM", "PIP.ARM", "STAT.ARM", "DUMP.ARM", "COPY.ARM", "DDT.ARM")
 DEFAULT_APPS = (*DR_APPS, "HELLO.ARM", "THUMB.ARM", "BIOSTEST.ARM", "SYNC.ARM")
 NATIVE_TOOLS = ("ASARM.ARM", "LOARM.ARM", "ARARM.ARM")
+DEVELOPMENT_APPS = ("SIZEARM.ARM", "RELOC.ARM", "CC.ARM")
+SDK_FILES = {"CLIB.A": "build/sdk/CLIB.A", "CRT0.O": "build/sdk/CRT0.O",
+             "CRT0.S": "sdk/CRT0.S", "SAMPLE.C": "sdk/sample.c",
+             "HELPER.C": "sdk/HELPER.C", "DEMO.H": "sdk/DEMO.H", "STRINGS.C": "sdk/strings.c"}
+SDK_HEADERS = ("cpm", "errno", "stdarg", "stdbool", "stddef", "stdint", "stdio", "stdlib", "string")
+SDK_FILES.update({f"{name.upper()}.H": f"sdk/include/{name}.h" for name in SDK_HEADERS})
 NATIVE_SOURCES = {"DEVHELLO.S": "hello.s", "PRINT.S": "print.s", "MORE.S": "more.s"}
 FORMAT = "cpm-arm"
 DRIVES = {"A": "SYSTEM.DSK", "B": "APPS.DSK", "C": "USER.DSK", "D": "DEV.DSK"}
@@ -163,8 +169,9 @@ def native_sources():
 
 
 def generate_dr():
-    files = {**seeds("A"), **native_sources()}
-    files.update({name: (Path("build/apps") / name).read_bytes() for name in (*DEFAULT_APPS, *NATIVE_TOOLS)})
+    files = {**seeds("A"), **native_sources(),
+             **{name: Path(path).read_bytes() for name, path in SDK_FILES.items()}}
+    files.update({name: (Path("build/apps") / name).read_bytes() for name in (*DEFAULT_APPS, *NATIVE_TOOLS, *DEVELOPMENT_APPS)})
     data = image_bytes(files)
     stamp = hashlib.sha256(data).hexdigest()[:12]
     path = Path("build/dr-apps") / f"DRSYS-{stamp}.DSK"

@@ -77,7 +77,8 @@ build/dr-apps/dump.o build/dr-apps/copy.o build/dr-apps/ddt.o: build/dr-apps/%.o
 	arm-none-eabi-gcc -mcpu=cortex-a53 -marm -Os -std=c11 -Wall -Wextra -Werror -ffreestanding -ffunction-sections -fdata-sections -Ibuild/disks -c $(filter %.c,$^) -o $@
 build/dr-apps/DUMP.ARM: build/dr-apps/dump.o
 build/dr-apps/COPY.ARM: build/dr-apps/copy.o
-build/dr-apps/DDT.ARM: build/dr-apps/ddt.o
+build/dr-apps/DDT.ARM: build/dr-apps/ddt.o build/toolchain/arm_image.o build/toolchain/common.o build/toolchain/elf.o
+build/dr-apps/ddt.o: cpm/arm_image.h cpm/arm_debug.h apps/toolchain/elf.h apps/toolchain/common.h
 build/dr-apps/DUMP.ARM build/dr-apps/COPY.ARM build/dr-apps/DDT.ARM: build/apps/start.o build/apps/utility.o apps/arm/image.ld
 	arm-none-eabi-ld --no-warn-rwx-segments --gc-sections -T apps/arm/image.ld $(filter %.o,$^) -o $@.elf
 	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
@@ -152,7 +153,7 @@ qemu-phase09-utilities: bootdir build/entry.bin disks phase09-apps
 qemu-dr-utilities: bootdir build/entry.bin disks apps
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_dr_utilities.py
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_extra_utilities.py
-release: bootdir apps build/apps/ABITEST.ARM
+release: bootdir apps sdk build/apps/ABITEST.ARM
 	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/release.py stage
 release-source:
 	$(PY) tools/release.py source
@@ -166,18 +167,87 @@ clean:
 		for dir in platform/pi3 $(CIRCLE_LIB_DIRS); do $(MAKE) -C "$$dir" clean $(TARGET_FLAGS); done; fi
 	rm -f platform/pi3/build_id.h
 
-NATIVE_TOOLS = ASARM.ARM LOARM.ARM ARARM.ARM
+NATIVE_TOOLS = ASARM.ARM LOARM.ARM ARARM.ARM SIZEARM.ARM RELOC.ARM
 .PHONY: native-tools qemu-toolchain
 native-tools: $(addprefix build/apps/,$(NATIVE_TOOLS))
-apps: native-tools
-build/toolchain/%.o: apps/toolchain/%.c $(wildcard apps/toolchain/*.h) apps/arm/utility.h cpm/arm_abi.h
+apps: native-tools native-cc
+build/toolchain/%.o: apps/toolchain/%.c $(wildcard apps/toolchain/*.h) apps/arm/utility.h cpm/arm_abi.h cpm/arm_image.h
 	@mkdir -p $(@D)
 	arm-none-eabi-gcc -mcpu=cortex-a53 -marm -Os -std=c11 -Wall -Wextra -Werror -ffreestanding -ffunction-sections -fdata-sections -c $< -o $@
 build/apps/ASARM.ARM: build/toolchain/asarm.o
-build/apps/LOARM.ARM: build/toolchain/loarm.o build/toolchain/archive.o
+build/apps/LOARM.ARM: build/toolchain/loarm.o build/toolchain/archive.o build/toolchain/arm_image.o
+build/apps/SIZEARM.ARM: build/toolchain/sizearm.o build/toolchain/archive.o build/toolchain/arm_image.o
+build/apps/RELOC.ARM: build/toolchain/reloc.o build/toolchain/arm_image.o
+build/toolchain/arm_image.o: cpm/arm_image.c cpm/arm_image.h cpm/arm_abi.h
+	@mkdir -p $(@D)
+	arm-none-eabi-gcc -mcpu=cortex-a53 -marm -Os -std=c11 -Wall -Wextra -Werror -ffreestanding -ffunction-sections -fdata-sections -c $< -o $@
 build/apps/ARARM.ARM: build/toolchain/ararm.o build/toolchain/archive.o
 $(addprefix build/apps/,$(NATIVE_TOOLS)): build/toolchain/common.o build/toolchain/elf.o build/apps/start.o build/apps/utility.o apps/arm/image.ld
 	arm-none-eabi-ld --no-warn-rwx-segments --gc-sections -T apps/arm/image.ld $(filter %.o,$^) -o $@.elf
 	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
 qemu-toolchain: bootdir build/entry.bin disks native-tools build/apps/SYNC.ARM
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_toolchain.py
+.PHONY: qemu-devtools
+qemu-devtools: bootdir build/entry.bin disks apps
+	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_devtools.py
+
+SDK_FLAGS = -mcpu=cortex-a53 -marm -mfloat-abi=soft -Os -std=c11 -Wall -Wextra -Werror \
+            -ffreestanding -fno-builtin -fno-common -fno-pic -fno-pie -fno-lto \
+            -fno-unwind-tables -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections \
+            -nostdinc -Isdk/include
+SDK_OBJECTS = $(addprefix build/sdk/,start.o memory.o strings.o files.o number.o format.o aeabi.o utility.o)
+.PHONY: sdk
+sdk: build/sdk/CLIB.A build/sdk/CRT0.O build/sdk/HEAD.O
+	$(PY) tools/sdk.py
+build/sdk/%.o: sdk/%.c $(wildcard sdk/include/*.h) apps/arm/utility.h
+	@mkdir -p $(@D)
+	arm-none-eabi-gcc $(SDK_FLAGS) -c $< -o $@
+build/sdk/utility.o: apps/arm/utility.c apps/arm/utility.h $(wildcard sdk/include/*.h)
+	@mkdir -p $(@D)
+	arm-none-eabi-gcc $(SDK_FLAGS) -c $< -o $@
+build/sdk/aeabi.o: sdk/aeabi.S
+	@mkdir -p $(@D)
+	arm-none-eabi-gcc -mcpu=cortex-a53 -marm -mfloat-abi=soft -c $< -o $@
+build/sdk/%.O: sdk/%.S
+	@mkdir -p $(@D)
+	arm-none-eabi-gcc -mcpu=cortex-a53 -marm -mfloat-abi=soft -c $< -o $@
+build/sdk/CLIB.A: $(SDK_OBJECTS)
+	rm -f $@.tmp
+	arm-none-eabi-ar rcD $@.tmp $(SDK_OBJECTS)
+	mv $@.tmp $@
+
+TCC_SDK_FLAGS = $(filter-out -Wall -Wextra -Werror -std=c11,$(SDK_FLAGS)) -std=gnu11 \
+                -Isdk/tccport -Ibuild/tinycc-src -DCPM_TCC -DONE_SOURCE=1
+.PHONY: native-cc
+native-cc: build/apps/CC.ARM
+build/tinycc-src/stamp: vendor/tinycc-0.9.27.tgz vendor/tinycc-cpm.patch tools/tinycc.py
+	@mkdir -p build
+	$(PY) tools/tinycc.py
+build/sdk/tinycc.o: build/tinycc-src/stamp $(wildcard sdk/tccport/*.h sdk/tccport/sys/*.h sdk/include/*.h)
+	@mkdir -p $(@D)
+	arm-none-eabi-gcc $(TCC_SDK_FLAGS) -c build/tinycc-src/libtcc.c -o $@
+build/sdk/cc.o build/sdk/bridge.o: build/sdk/%.o: sdk/tccport/%.c build/tinycc-src/stamp $(wildcard sdk/tccport/*.h sdk/include/*.h)
+	@mkdir -p $(@D)
+	arm-none-eabi-gcc $(TCC_SDK_FLAGS) -c $< -o $@
+build/sdk/jump.o: sdk/tccport/jump.S
+	@mkdir -p $(@D)
+	arm-none-eabi-gcc -mcpu=cortex-a53 -marm -mfloat-abi=soft -c $< -o $@
+build/apps/CC.ARM: build/sdk/HEAD.O build/sdk/CRT0.O build/sdk/cc.o build/sdk/tinycc.o build/sdk/bridge.o build/sdk/jump.o build/sdk/CLIB.A sdk/cpm.ld
+	@mkdir -p $(@D)
+	arm-none-eabi-ld --no-warn-rwx-segments --gc-sections -T sdk/cpm.ld $(filter-out sdk/cpm.ld,$^) \
+		`arm-none-eabi-gcc -mcpu=cortex-a53 -marm -mfloat-abi=soft -print-libgcc-file-name` -o $@.elf
+	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
+.PHONY: sdk-test qemu-sdk
+sdk-test: sdk
+	@mkdir -p build/sdk-test
+	$(MAKE) -C build/sdk-test -f ../sdk/cpm-sdk.mk
+qemu-sdk: bootdir build/entry.bin disks native-tools native-cc sdk-test build/apps/SYNC.ARM
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_sdk.py
+
+CONTAINER ?= docker
+.PHONY: sdk-container
+sdk-container: sdk
+	@mkdir -p build/ctnsdk
+	$(CONTAINER) build -f sdk/Dockerfile -t cpm-arm-sdk:16.2.0 sdk
+	$(CONTAINER) run --rm --network none -v "$(CURDIR)/build/sdk:/sdk:ro" \
+		-v "$(CURDIR)/build/ctnsdk:/out" cpm-arm-sdk:16.2.0

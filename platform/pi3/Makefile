@@ -2,7 +2,7 @@ CIRCLEHOME = ../../deps/circle
 M3 = ../../deps/cpm-m3/CPM-M3/target/os
 M3_UNITS = bdosmain bdosmisc bdosrw ccp conbdos dskutil fileio iosys calledbydri
 OBJS = main.o console.o console_core.o console_echo.o storage.o record_disk.o m3_bios.o session.o \
-       native.o native_entry.o \
+       native.o arm_image.o arm_debug.o debug_entry.o native_entry.o \
        $(addprefix m3_,$(addsuffix .o,$(M3_UNITS)))
 INCLUDE += -I ../../build/disks
 INCLUDE += -I $(M3)/h
@@ -20,6 +20,8 @@ vpath m3_bios.c ../../bios
 vpath console_echo.c ../../apps
 vpath session.c ../../cpm
 vpath native.c ../../cpm
+vpath arm_image.c ../../cpm
+vpath arm_debug.c ../../cpm
 vpath %.c ../../build/cpm-m3 $(M3)/dri-68k $(M3)/glue
 
 # The original CCP has a private strcmp with different semantics from Circle's.

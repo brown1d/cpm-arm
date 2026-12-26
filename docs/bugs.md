@@ -4,7 +4,7 @@ Track observed defects separately from the [feature roadmap](feature-plan.md) an
 
 | ID | Summary | Status | Proposed priority |
 |---|---|---|---|
-| BUG-01 | ENTER repeats continuously after release until another key is pressed | Open — fix verified on host and QEMU, Pi check pending | High |
+| BUG-01 | ENTER repeats continuously after release until another key is pressed | Open — still reproducible on physical Pi | High |
 
 ## BUG-01 — Stuck ENTER key repeat
 
@@ -14,7 +14,7 @@ Track observed defects separately from the [feature roadmap](feature-plan.md) an
 
 **Impact:** The console may repeatedly submit unintended command lines or input to a running application, making interactive operation unreliable.
 
-**Environment:** Reported on the CP/M-ARM console. The original report did not identify the build, keyboard model or USB connection. The host reproduced a USB report failure that leaves ENTER repeating. The cause of the reported Pi incident still needs hardware confirmation.
+**Environment:** Reported on the CP/M-ARM console. The original report did not identify the build, keyboard model or USB connection. The host reproduced a USB report failure that leaves ENTER repeating. The user reports that the physical symptom still occurs after the host/QEMU work. The user staged and copied local kit `p10-ee3ba6c2b5e2-2dd6d72be6a5` to the Pi card. The keyboard model and a UART/HID capture remain pending. The cause of the remaining physical symptom is unconfirmed.
 
 ### Reproduction procedure
 

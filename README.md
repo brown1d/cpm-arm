@@ -70,9 +70,7 @@ Use `make release-source` to stage the source distribution and its local assembl
 
 ASARM, LOARM and ARARM ship in the local SD kit and on the interactive QEMU disk. Run `make qemu-toolchain` for the native build and GNU Arm interoperability tests. [Build and run the CCP demo](docs/native-tools.md) · [Native development tools roadmap](docs/native-tools-plan.md)
 
-Phase 17 will deliver a shared CLIB runtime and standalone GNU cross-development SDK for macOS, Linux and Docker, interoperable with the native CP/M tools. [CLIB and cross-development plan](docs/native-tools-plan.md#17--clib-shared-native-and-gnu-cross-development-c-runtime).
-
-Phase 18 will port an existing C compiler (TinyCC is the first candidate) as a native CP/M-ARM application using the shared runtime and ELF toolchain. [Native C compiler port plan](docs/native-tools-plan.md#18--cc-port-an-existing-native-c-compiler-tinycc-first).
+The local kit also includes SIZEARM, RELOC, a resident DDT debugger, the CLIB C runtime and TinyCC as the native CC compiler. Run `make qemu-devtools qemu-sdk` to test the native workflow. `make sdk` stages the separately versioned GNU cross SDK. [Commands and formats](docs/development.md) · [SDK reference](sdk/README.md)
 
 ## Planned features
 

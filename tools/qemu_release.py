@@ -81,6 +81,12 @@ def main(argument):
                 send(b"ARARM R C:DEMO.A C:PRINT.O C:MORE.O\r", b"archive synced")
                 send(b"LOARM C:DEMO.ARM=C:HELLO.O,C:DEMO.A\r", b"executable and map synced")
                 send(b"C:DEMO DAVID\r", b"Hello, DAVID")
+            if native_toolchain == 2:
+                send(b"SIZEARM C:DEMO.ARM\r", b"ARM version 1")
+                send(b"CC -C SAMPLE.C -O C:SAMPLE.O\r", b"SAMPLE.O saved and synced")
+                send(b"CC -C HELPER.C -O C:HELPER.O\r", b"HELPER.O saved and synced")
+                send(b"LOARM C:SNATIVE.ARM=CRT0.O,C:SAMPLE.O,C:HELPER.O,CLIB.A\r", b"executable and map synced")
+                send(b"C:SNATIVE DAVID\r", b"SDK DAVID 7")
             send(b"SYNC\r", b"SYNC: media synced")
             require(transcript.count(BOOT_END) == 1, "unexpected reset before cold boot")
 
@@ -88,6 +94,8 @@ def main(argument):
             ask(proc, selector, transcript, b"TYPE D:NOTE.TXT\r", note)
             if native_toolchain:
                 ask(proc, selector, transcript, b"C:DEMO DAVID\r", b"Hello, DAVID")
+            if native_toolchain == 2:
+                ask(proc, selector, transcript, b"C:SNATIVE DAVID\r", b"SDK DAVID 7")
 
         regression("ccp", card=card, log=evidence / "uart.log", dialogue=dialogue,
                    kernel=sd / IMAGE, identifier=version)
@@ -102,6 +110,9 @@ def main(argument):
             if drive in "CD":
                 actual = extract(root, copied, "NOTE.TXT", work / f"{drive}-note")
                 require(actual == record_data(note), f"independent note comparison failed on {drive}")
+                if drive == "C" and native_toolchain == 2:
+                    sdk = extract(root, copied, "SDK.TXT", work / "sdk-note")
+                    require(sdk == record_data(b"DAVID 7\r\n"), "native compiler demo file differs")
                 if drive == "D" and digital_research:
                     lower = extract(root, copied, "LOWER.TXT", work / "lower-note")
                     require(lower == record_data(note.lower()), "PIP lowercase copy differs")

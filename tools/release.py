@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from disks import DEFAULT_APPS, DISKDEFS, DRIVES, IMAGE_BYTES, INI, NATIVE_SOURCES, NATIVE_TOOLS
+from disks import DEFAULT_APPS, DEVELOPMENT_APPS, SDK_FILES, DISKDEFS, DRIVES, IMAGE_BYTES, INI, NATIVE_SOURCES, NATIVE_TOOLS
 from disks import image_bytes, native_sources, record_data, seeds
 from project import ARCHIVES, BOOT, FIRMWARE, FW, GCC_VERSION, IMAGE, build_id, digest
 from project import require, validate, validate_boot_files
@@ -20,9 +20,11 @@ RELEASES = Path("build/releases")
 APPS = (*DEFAULT_APPS, "ABITEST.ARM")
 PHASE09_APPS = ("HELLO.ARM", "THUMB.ARM", "BIOSTEST.ARM", "ABITEST.ARM", "ED.ARM", "PIP.ARM", "SYNC.ARM")
 DR_UTILITY_SET = "digital-research"
-NATIVE_TOOLCHAIN = 1
+NATIVE_TOOLCHAIN = 2
 NATIVE_KIT_DOCS = ("docs/native-tools.md", "docs/native-tools-plan.md",
                    *(f"tests/toolchain/{file}" for file in NATIVE_SOURCES.values()))
+DEVELOPMENT_KIT_DOCS = ("docs/development.md", "sdk/README.md",
+                        *(f"CPM-SDK/{name}" for name in sorted(SDK_FILES)))
 PROBE = b"!" + bytes(126) + b"Z"
 SD_BOOT = (*FIRMWARE, "config.txt", "cmdline.txt", IMAGE)
 KIT_DOCS = ("docs/arm-abi.md", "docs/compatibility.md", "docs/release-matrix.md", "docs/utilities.md",
@@ -35,8 +37,8 @@ SD_FILES += tuple(f"SD/DISKS/{name}" for name in DRIVES.values())
 KIT_FILES = {*SD_FILES, *KIT_DOCS, "INSTALL.md", "LICENSE", "BUILD.json", "diskdefs",
              "notices/SOURCES.md", "notices/Circle-LICENSE", "notices/Circle-CREDITS",
              "notices/FatFs-LICENSE"}
-SOURCE_DIRS = ("apps", "bios", "cpm", "docs", "platform", "tests", "tools")
-SOURCE_SUFFIXES = {".c", ".h", ".cpp", ".S", ".s", ".asm", ".inc", ".ld", ".py", ".md",
+SOURCE_DIRS = ("apps", "bios", "cpm", "docs", "platform", "sdk", "tests", "tools")
+SOURCE_SUFFIXES = {".c", ".C", ".h", ".H", ".cpp", ".S", ".s", ".asm", ".inc", ".ld", ".py", ".md",
                    ".txt", ".patch"}
 
 
@@ -105,13 +107,17 @@ def local_release():
             copy_file(BOOT / name, stage / "SD" / name)
         for name in ("LICENSE", *KIT_DOCS, *NATIVE_KIT_DOCS):
             copy_file(Path(name), stage / name)
+        for name in ("docs/development.md", "sdk/README.md"):
+            copy_file(Path(name), stage / name)
+        for name, source in SDK_FILES.items():
+            copy_file(Path(source), stage / "CPM-SDK" / name)
         for name, source in (("INSTALL.md", "docs/install-release.md"),
                              ("notices/SOURCES.md", "docs/release-sources.md"),
                              ("notices/Circle-LICENSE", "deps/circle/LICENSE"),
                              ("notices/Circle-CREDITS", "deps/circle/CREDITS"),
                              ("notices/FatFs-LICENSE", "deps/circle/addon/fatfs/LICENSE.txt")):
             copy_file(Path(source), stage / name)
-        applications = {name: (Path("build/apps") / name).read_bytes() for name in (*APPS, *NATIVE_TOOLS)}
+        applications = {name: (Path("build/apps") / name).read_bytes() for name in (*APPS, *NATIVE_TOOLS, *DEVELOPMENT_APPS)}
         (stage / "SD" / "CPM.INI").write_text(INI, encoding="ascii")
         (stage / "diskdefs").write_text(DISKDEFS, encoding="ascii")
         (stage / "SD" / "DISKS").mkdir()
@@ -120,6 +126,8 @@ def local_release():
             if drive == "A":
                 files.update(applications)
                 files.update(native_sources())
+                files.update({name: (stage / "CPM-SDK" / name).read_bytes()
+                              for name in SDK_FILES})
                 files["PROBE.DAT"] = PROBE
             (stage / "SD" / "DISKS" / name).write_bytes(image_bytes(files))
         info = metadata(identifier, {name: hashlib.sha256(data).hexdigest()
@@ -134,6 +142,8 @@ def source_release():
     names = {Path(name) for name in (".gitignore", "Makefile", "README.md", "LICENSE",
                                    "vendor/circle.tgz", "vendor/firmware/LICENCE.broadcom")}
     names.update(Path("vendor").glob("circle-*.patch"))
+    names.update(map(Path, ("vendor/tinycc-0.9.27.tgz", "vendor/tinycc-cpm.patch",
+                            "sdk/Dockerfile", "sdk/cpm-sdk.mk")))
     for directory in SOURCE_DIRS:
         names.update(path for path in Path(directory).rglob("*")
                      if path.is_file() and (path.suffix in SOURCE_SUFFIXES or path.name == "Makefile")
@@ -192,10 +202,12 @@ def verify_contents(root):
     names = APPS if utility_set == DR_UTILITY_SET else PHASE09_APPS
     native_toolchain = info.get("native_toolchain")
     require(native_toolchain is None or (type(native_toolchain) is int and
-            native_toolchain == NATIVE_TOOLCHAIN and utility_set == DR_UTILITY_SET),
+            native_toolchain in (1, NATIVE_TOOLCHAIN) and utility_set == DR_UTILITY_SET),
             "invalid native toolchain version")
     if native_toolchain:
         names = (*names, *NATIVE_TOOLS)
+    if native_toolchain == NATIVE_TOOLCHAIN:
+        names = (*names, *DEVELOPMENT_APPS)
     require((utility_set is None or utility_set == DR_UTILITY_SET) and
             isinstance(programs, dict) and set(programs) == set(names) and
             info == metadata(info["build_id"], programs, utility_set, native_toolchain), "invalid release metadata")
@@ -216,6 +228,9 @@ def verify_contents(root):
                 if native_toolchain:
                     files.update({name: (root / "tests/toolchain" / file).read_bytes()
                                   for name, file in NATIVE_SOURCES.items()})
+                if native_toolchain == NATIVE_TOOLCHAIN:
+                    files.update({name: (root / "CPM-SDK" / name).read_bytes()
+                                  for name in SDK_FILES})
             require(names_on_disk(root, image) == sorted([*files, *applications]),
                     f"incorrect directory: drive {drive}")
             for name, data in files.items():
@@ -243,8 +258,10 @@ def verify_release(root):
     info = json.loads((root / "BUILD.json").read_text(encoding="ascii"))
     require(isinstance(info, dict), "invalid release metadata")
     expected = KIT_FILES | {"SHA256SUMS"}
-    if info.get("native_toolchain") == NATIVE_TOOLCHAIN:
+    if info.get("native_toolchain") in (1, NATIVE_TOOLCHAIN):
         expected |= set(NATIVE_KIT_DOCS)
+    if info.get("native_toolchain") == NATIVE_TOOLCHAIN:
+        expected |= set(DEVELOPMENT_KIT_DOCS)
     require(actual == expected,
             f"release inventory differs (missing {sorted(expected - actual)}, extra {sorted(actual - expected)})")
     recorded = (root / "SHA256SUMS").read_bytes()

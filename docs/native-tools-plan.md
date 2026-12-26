@@ -4,6 +4,8 @@ Phases 11–18 extend CP/M-ARM from running native programs to building and debu
 
 Phases 11–13 have passed their QEMU and GNU Arm interoperability checks. Physical Pi verification is pending. See the [tool reference and demo](native-tools.md) and [implementation record](progress.md#1113--native-development-tools).
 
+Phases 14–18 are available in the local kit. See the [tool guide](development.md) and [SDK reference](../sdk/README.md) for actual commands, supported formats and remaining checks.
+
 ## Formats shared by phases 11–13
 
 - Use little-endian ELF32 ARM relocatable objects (`.O`) following AAELF32. Start with A32 integer code, AAPCS32 integer calling conventions, and soft-float object attributes. Add Thumb code generation and interworking once the A32 pipeline passes. The existing loader can already enter ARM and Thumb programs. [ELF for the Arm Architecture](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst) · [AAPCS32](https://github.com/ARM-software/abi-aa/blob/main/aapcs32/aapcs32.rst)

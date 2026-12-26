@@ -1,0 +1,79 @@
+--- a/tcc.h
++++ b/tcc.h
+@@ -35,0 +36,3 @@
++#ifdef CPM_TCC
++char *getenv(const char *);
++#endif
+@@ -106,2 +109,9 @@
+-# define IS_DIRSEP(c) (c == '/')
+-# define IS_ABSPATH(p) IS_DIRSEP(p[0])
++# ifdef CPM_TCC
++#  define IS_DIRSEP(c) ((c) == '/' || (c) == ':')
++#  define IS_ABSPATH(p) ((p)[0] && (p)[1] == ':')
++#  define PATHSEP ";"
++# else
++#  define IS_DIRSEP(c) (c == '/')
++#  define IS_ABSPATH(p) IS_DIRSEP(p[0])
++#  define PATHSEP ":"
++# endif
+@@ -109 +118,0 @@
+-# define PATHSEP ":"
+@@ -153 +162 @@
+-#if defined _WIN32 == defined TCC_TARGET_PE
++#if !defined(CPM_TCC) && defined _WIN32 == defined TCC_TARGET_PE
+--- a/libtcc.c
++++ b/libtcc.c
+@@ -768,0 +769,3 @@
++#ifdef CPM_TCC
++        a = 0; b = 9; c = 27;
++#else
+@@ -769,0 +773 @@
++#endif
+@@ -776,0 +781,3 @@
++#ifdef CPM_TCC
++    tcc_define_symbol(s, "__STDC_HOSTED__", "0");
++#else
+@@ -777,0 +785 @@
++#endif
+@@ -816 +824 @@
+-#else
++#elif !defined(CPM_TCC)
+--- a/tccelf.c
++++ b/tccelf.c
+@@ -1896,0 +1897,3 @@
++#ifdef CPM_TCC
++    ehdr.e_flags = 0x05000000u; /* AAELF32 EABI5, base PCS below. */
++#else
+@@ -1897,0 +1901 @@
++#endif
+@@ -1980 +1983,0 @@
+-    int fd, mode, file_type;
+@@ -1981,0 +1985,8 @@
++#ifdef CPM_TCC
++    f = fopen(filename, "wb");
++    if (!f) {
++        tcc_error_noabort("could not write '%s': %s", filename, strerror(errno));
++        return -1;
++    }
++#else
++    int fd, mode, file_type;
+@@ -1994,0 +2006 @@
++#endif
+@@ -2006,0 +2019,6 @@
++#ifdef CPM_TCC
++    if (fclose(f)) {
++        tcc_error_noabort("could not save '%s': %s", filename, strerror(errno));
++        return -1;
++    }
++#else
+@@ -2007,0 +2026 @@
++#endif
+--- a/arm-gen.c
++++ b/arm-gen.c
+@@ -1597 +1597,2 @@
+-	  o(x|(r<<12));
++	  /* CMP has no Rd; ARMv8 treats a nonzero Rd as undefined. */
++	  o(x|((op >= TOK_ULT && op <= TOK_GT ? 0 : r)<<12));
+@@ -1603 +1604 @@
+-      o(opc|(r<<12)|fr);
++      o(opc|((op >= TOK_ULT && op <= TOK_GT ? 0 : r)<<12)|fr);

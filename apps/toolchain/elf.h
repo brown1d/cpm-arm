@@ -13,7 +13,7 @@ enum {
     B_LOCAL = 0, B_GLOBAL = 1, B_WEAK = 2,
     T_NOTYPE = 0, T_OBJECT = 1, T_FUNC = 2, T_SECTION = 3, T_FILE = 4,
     SEC_ABS = 0xfff1, SEC_COMMON = 0xfff2,
-    R_ABS32 = 2, R_REL32 = 3, R_CALL = 28, R_JUMP24 = 29
+    R_PC24 = 1, R_ABS32 = 2, R_REL32 = 3, R_CALL = 28, R_JUMP24 = 29
 };
 
 struct elf_section {

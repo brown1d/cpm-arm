@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "session.h"
 #include "native.h"
+#include "arm_debug.h"
 #include <cpm.h>
 
 extern int bdosinit(void);
@@ -19,6 +20,7 @@ unsigned int bdos(unsigned short function, unsigned int parameter)
 {
     if (function == bdos_version_c)
         return 0xff22; /* Local ARM architecture marker, CP/M 2.2 API level. */
+    if (function == CPM_DEBUG_START) return cpm_debug_start((const void *)(uintptr_t)parameter);
     return m3_bdos(function, parameter);
 }
 
@@ -54,6 +56,7 @@ void cpm_os_boot(int cold)
 
     ccp_active = 1;
     (void)__builtin_setjmp(ccp_context);
+    cpm_debug_reset();
     cpm_reset_native();
     if (!restart_failed) {
         ccp();

@@ -121,13 +121,13 @@ def compiler():
 
 def build_id():
     sources = [PI / n for n in ("main.cpp", "console.cpp", "console.h", "storage.cpp", "storage.h",
-                                 "libc/string.h", "native_entry.S", "tpa.ld", "Makefile")]
+                                 "libc/string.h", "native_entry.S", "debug_entry.S", "tpa.ld", "Makefile")]
     sources += [Path(n) for n in ("bios/console_core.c", "bios/console.h", "bios/console_backend.h",
                                   "apps/console_echo.c", "apps/console_echo.h", "Makefile",
                                   "bios/record_disk.c", "bios/record_disk.h",
                                   "bios/m3_bios.c", "bios/m3_bios.h",
                                   "cpm/config.h", "cpm/session.c", "cpm/session.h",
-                                  "cpm/arm_abi.h", "cpm/native.c", "cpm/native.h",
+                                  "cpm/arm_abi.h", "cpm/arm_image.h", "cpm/arm_image.c", "cpm/arm_debug.h", "cpm/arm_debug.c", "cpm/native.c", "cpm/native.h",
                                   "build/disks/disk_geometry.h")]
     sources.extend(patch for _, patch, _, _ in CIRCLE_PATCHES)
     sources.extend(patch for _, patch in M3_PATCHES)

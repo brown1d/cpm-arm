@@ -2,7 +2,11 @@
 #include "utility.h"
 #include "../../cpm/arm_abi.h"
 
+#ifdef __TINYC__
+typedef char fcb_layout_check[sizeof(struct fcb) == 36 && offsetof(struct fcb, random) == 33 ? 1 : -1];
+#else
 _Static_assert(sizeof(struct fcb) == 36 && offsetof(struct fcb, random) == 33, "CP/M FCB");
+#endif
 
 static unsigned (*bdos)(unsigned short, unsigned int);
 static unsigned char default_drive;
