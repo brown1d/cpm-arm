@@ -48,7 +48,8 @@ def check_card(name, card, lines):
     with card.open("rb") as contents:
         before = hashlib.file_digest(contents, "sha256").digest()
     log = Path("build") / f"storage-{name}-uart.log"
-    regression("console", card=card, expected_storage=lines, log=log)
+    mode = "ccp" if "sample=" in lines[0] else "console"
+    regression(mode, card=card, expected_storage=lines, log=log)
     with card.open("rb") as contents:
         if hashlib.file_digest(contents, "sha256").digest() != before:
             raise ValueError(f"startup modified the {name} SD image")

@@ -1,0 +1,41 @@
+--- a/ccp.c
++++ b/ccp.c
+@@ -111,4 +111,6 @@
+ BYTE  lderr4[] = "Wrong architecture$";
+ BYTE  lderr5[] = "Wrong region$";
++BYTE lderr7[] = "Invalid ARM entry point$";
++BYTE lderr8[] = "ARM image exceeds TPA$";
+ BYTE lderror[] = "Program load error$";
+ /*--------------------------------------------------------------*\
+@@ -738,13 +740,18 @@
+ 	if(i == 0 && parm[1][0] && (bdos(OPEN_FILE,cmdfcb) <= 3))
+ 	{
+-		while(bdos(READ_SEQ,cmdfcb) == 0)
++		int eof = FALSE;
++		while(!eof && bdos(READ_SEQ,cmdfcb) == 0)
+ 		{
+-			for(i = 0;i <= 127;i++)
+-				if(dma[i] != EOF)
+-				    bdos(CONSOLE_OUTPUT,(long)dma[i]);
+-				else
++			for(i = 0; i < DMA_LEN; i++)
++			{
++				if(dma[i] == EOF)
++				{
++					eof = TRUE;
+ 					break;
++				}
++				bdos(CONSOLE_OUTPUT,(long)dma[i]);
++			}
+ 		}
+-		bdos(RESET_DRIVE,(long)cmdfcb[0]);
++		bdos(CLOSE_FILE,cmdfcb);
+ 	} else
+ 		if(parm[1][0])
+@@ -1090,4 +1097,6 @@
+                 case 4: bdos(PRINT_STRING,lderr4); break;
+                 case 5: bdos(PRINT_STRING,lderr5); break;
++                case 7: bdos(PRINT_STRING,lderr7); break;
++                case 8: bdos(PRINT_STRING,lderr8); break;
+ 	     default  : bdos(PRINT_STRING,lderror);
+ 	   }

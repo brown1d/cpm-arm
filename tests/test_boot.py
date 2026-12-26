@@ -2,7 +2,8 @@ import tempfile
 import unittest
 import shutil
 from pathlib import Path
-from tools.project import BOOT, IMAGE, FIRMWARE, validate
+from unittest.mock import patch
+from tools.project import BOOT, IMAGE, FIRMWARE, run, validate
 
 class BootTests(unittest.TestCase):
     def setUp(self):
@@ -13,6 +14,18 @@ class BootTests(unittest.TestCase):
 
     def test_valid(self):
         validate(self.root)
+
+    def test_keyboard_config(self):
+        cmdline = self.root / "cmdline.txt"
+        cmdline.unlink()
+        with self.assertRaisesRegex(ValueError, "missing cmdline.txt"):
+            validate(self.root)
+        with patch("tools.project.BOOT", self.root):
+            run("stage")
+            self.assertEqual(cmdline.read_text(), "keymap=US\n")
+            cmdline.write_text("keymap=FR\n")
+            run("stage")
+            self.assertEqual(cmdline.read_text(), "keymap=FR\n")
 
     def test_missing(self):
         for name in [*FIRMWARE, IMAGE, "config.txt"]:

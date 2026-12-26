@@ -11,6 +11,8 @@ from project import BOOT, IMAGE, build_id, validate
 
 BOOT_END = b"READY\n\r"
 ECHO_BANNER = b"Echo console\r\n"
+CCP_BANNER = b"CP/M-ARM\r\n"
+CCP_PROMPT = b"\r\nA>"
 CONSOLE_INPUT = b"\x7fabx\x7fc\r\nrr\x03z\n"
 CONSOLE_OUTPUT = b"abx\b \bc\r\nrr^C\r\nz\r\n"
 
@@ -50,7 +52,7 @@ def verify_boot(data):
     return end
 
 
-def regression(mode, *, card=None, expected_storage=None, log=None):
+def regression(mode, *, card=None, expected_storage=None, log=None, dialogue=None):
     if log is None:
         log = Path("build/uart.log" if mode == "boot" else "build/console-uart.log")
     cmd = qemu_command("stdio")
@@ -63,21 +65,29 @@ def regression(mode, *, card=None, expected_storage=None, log=None):
         try:
             read_until(proc, selector, data, lambda data: BOOT_END in data or b"FAIL" in data)
             end = verify_boot(data)
-            if mode == "console":
-                read_until(proc, selector, data, lambda data: ECHO_BANNER in data[end:])
-                banner = data.find(ECHO_BANNER, end)
+            if mode in ("console", "ccp"):
+                marker = ECHO_BANNER if mode == "console" else CCP_BANNER
+                read_until(proc, selector, data, lambda data: marker in data[end:])
+                banner = data.find(marker, end)
                 if banner < 0:
                     raise ValueError(f"unexpected console banner {bytes(data[end:])!r}")
                 if expected_storage is not None:
                     actual = data[end:banner].decode("ascii").replace("\r", "").splitlines()
                     if actual != expected_storage:
                         raise ValueError(f"unexpected storage diagnostic {actual!r}, expected {expected_storage!r}")
-                proc.stdin.write(CONSOLE_INPUT)
-                end = banner + len(ECHO_BANNER)
-                read_until(proc, selector, data, lambda data: len(data) >= end + len(CONSOLE_OUTPUT))
-                if data[end:] != CONSOLE_OUTPUT:
-                    raise ValueError(f"unexpected echo {bytes(data[end:])!r}")
-                print("PASS raspi3b serial console")
+                end = banner + len(marker)
+                if mode == "console":
+                    proc.stdin.write(CONSOLE_INPUT)
+                    read_until(proc, selector, data, lambda data: len(data) >= end + len(CONSOLE_OUTPUT))
+                    if data[end:] != CONSOLE_OUTPUT:
+                        raise ValueError(f"unexpected echo {bytes(data[end:])!r}")
+                    print("PASS raspi3b serial fallback")
+                else:
+                    read_until(proc, selector, data, lambda data: data.endswith(CCP_PROMPT))
+                    if not data.endswith(CCP_PROMPT):
+                        raise ValueError(f"CCP never reached A>: {bytes(data[end:])!r}")
+                    if dialogue is not None:
+                        dialogue(proc, selector, data)
         except (OSError, ValueError) as error:
             raise SystemExit(f"FAIL {error}, see {log}") from None
         finally:

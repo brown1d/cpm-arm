@@ -9,6 +9,11 @@ CIRCLE = "20bc3101116de089a9a6deb6d5d909725cbf26be"
 M3 = "88d3425f9fca587e1741565b0a7aac04a0db22e8"
 FW = "0641c5bf25d185d5bf25d8dcafd1da6dc8fdbf68"
 CIRCLE_LIB = Path("deps/circle/lib")
+M3_OS = Path("deps/cpm-m3/CPM-M3/target/os")
+M3_PATCHES = tuple(
+    (M3_OS / path, Path("cpm") / patch)
+    for path, patch in (("dri-68k/ccp.c", "m3-ccp.patch"), ("glue/calledbydri.c", "m3-calledbydri.patch"))
+)
 CIRCLE_PATCHES = (
     ("input/keyboardbehaviour.cpp", Path("vendor/circle-keyboard-repeat.patch"),
      "eba23e10f710f5fa3110f16c10bd0f9453719d2da29fb563d3de5ee2b4ea92dd",
@@ -71,6 +76,21 @@ def apply_circle_patch(source, patch, original, expected):
         require(result.returncode == 0 and digest(patched) == expected, f"failed to apply {patch}")
         patched.replace(source)
 
+def prepare_m3():
+    require(Path("vendor/cpm-m3.tgz").is_file(),
+            "Missing vendor/cpm-m3.tgz. Run make audit to fetch and verify the pinned CP/M-M3 archive.")
+    unpack("cpm-m3")
+    destination = Path("build/cpm-m3")
+    destination.mkdir(parents=True, exist_ok=True)
+    for source, patch in M3_PATCHES:
+        with tempfile.TemporaryDirectory(dir=destination) as tmp:
+            patched = Path(tmp) / source.name
+            result = subprocess.run(["patch", "-s", "-F", "0", "-o", str(patched), str(source), str(patch)])
+            require(result.returncode == 0, f"failed to apply {patch}")
+            target = destination / source.name
+            if not target.is_file() or patched.read_bytes() != target.read_bytes():
+                patched.replace(target)
+
 GCC_VERSION = "16.2.0"
 
 def compiler():
@@ -81,17 +101,22 @@ def compiler():
 
 def build_id():
     sources = [PI / n for n in ("main.cpp", "console.cpp", "console.h", "storage.cpp", "storage.h",
-                                 "libc/string.h", "tpa.ld", "Makefile")]
+                                 "libc/string.h", "native_entry.S", "tpa.ld", "Makefile")]
     sources += [Path(n) for n in ("bios/console_core.c", "bios/console.h", "bios/console_backend.h",
                                   "apps/console_echo.c", "apps/console_echo.h", "Makefile",
                                   "bios/record_disk.c", "bios/record_disk.h",
                                   "bios/m3_bios.c", "bios/m3_bios.h",
+                                  "cpm/config.h", "cpm/session.c", "cpm/session.h",
+                                  "cpm/arm_abi.h", "cpm/native.c", "cpm/native.h",
                                   "build/disks/disk_geometry.h")]
     sources.extend(patch for _, patch, _, _ in CIRCLE_PATCHES)
-    h = hashlib.sha256((CIRCLE + compiler()).encode())
+    sources.extend(patch for _, patch in M3_PATCHES)
+    sources.extend(sorted((M3_OS / "dri-68k").glob("*.[ch]")))
+    sources.extend(M3_OS / name for name in ("glue/calledbydri.c", "h/cpm.h", "h/bios.h", "h/glue.h"))
+    h = hashlib.sha256((CIRCLE + M3 + compiler()).encode())
     for src in sources:
         h.update(src.read_bytes())
-    return "p06-" + h.hexdigest()[:12]
+    return "p08-" + h.hexdigest()[:12]
 
 def validate(root):
     for name, checksum in FIRMWARE.items():
@@ -103,10 +128,11 @@ def validate(root):
         require([x for x in lines if x.startswith(key+"=")] == [key+"="+value], key)
     require((root / IMAGE).stat().st_size > 0 and digest(root / IMAGE) == digest(PI / IMAGE),
             "kernel image mismatch")
+    require((root / "cmdline.txt").is_file(), "missing cmdline.txt")
 
 def run(task, *args):
     if task == "doctor":
-        print("Circle", CIRCLE, "\nCP/M-M3 (audit only)", M3, "\nFirmware", FW)
+        print("Circle", CIRCLE, "\nCP/M-M3", M3, "\nFirmware", FW)
         stub_tools = args or ("aarch64-linux-gnu-as", "aarch64-linux-gnu-objcopy")
         for tool in ("arm-none-eabi-gcc", "arm-none-eabi-g++", "arm-none-eabi-ld",
                      "arm-none-eabi-readelf", *stub_tools, "qemu-system-aarch64"):
@@ -116,10 +142,12 @@ def run(task, *args):
         require(re.search(r"^raspi3b\s", output("qemu-system-aarch64","-machine","help"), re.M),
                 "missing raspi3b")
     elif task == "prepare":
+        prepare_m3()
         unpack("circle")
         for name, patch, original, expected in CIRCLE_PATCHES:
             apply_circle_patch(CIRCLE_LIB / name, patch, original, expected)
-        profile = f"{compiler()}\nRASPPI=3 AARCH=32 NO_PHYSICAL_COUNTER NO_SDHOST KERNEL_MAX_SIZE=0x01400000\n"
+        profile = (f"{compiler()}\nRASPPI=3 AARCH=32 NO_PHYSICAL_COUNTER NO_SDHOST "
+                   "KERNEL_MAX_SIZE=0x01400000 DEFAULT_KEYMAP=US\n")
         stamp = Path("build/toolchain-profile")
         if not stamp.exists() or stamp.read_text() != profile:
             for base in (PI, CIRCLE_LIB, *(CIRCLE_LIB / n for n in ("usb", "input", "fs")),
@@ -153,6 +181,9 @@ def run(task, *args):
             shutil.copyfile(Path("vendor/firmware", name), BOOT/name)
         for name in ("config.txt", IMAGE):
             shutil.copyfile(PI/name, BOOT/name)
+        cmdline = BOOT / "cmdline.txt"
+        if not cmdline.exists():
+            shutil.copyfile(PI / cmdline.name, cmdline)
         validate(BOOT)
         print("PASS", BOOT, digest(BOOT/IMAGE))
     elif task == "check":

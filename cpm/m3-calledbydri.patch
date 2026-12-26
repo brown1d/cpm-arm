@@ -1,0 +1,11 @@
+--- a/calledbydri.c
++++ b/calledbydri.c
+@@ -308,2 +308,3 @@
+ 
++#ifndef config_extern_pgmld_c
+ unsigned short int pgmld( void *infop, void *dmaaddress )
+@@ -405,2 +406,4 @@
+ 
++#endif
++
+ /***

@@ -1,6 +1,6 @@
 # CP/M-ARM | Raspberry Pi 3 bring-up
 
-CP/M-ARM is being developed as a native 32-bit ARM port of CP/M for bare-metal Raspberry Pi 3, descended from Digital Research CP/M-68K through CP/M-M3. The current kernel boots Circle in AArch32, mounts FAT32 disk images, initializes the numbered CP/M-M3 BIOS, and starts a temporary echo console. The BIOS exposes a reserved 16 MiB TPA. BDOS, CCP and native application execution are upcoming phases. [BIOS and memory map](docs/compatibility.md#bios-interface)
+CP/M-ARM is a native 32-bit ARM port in development for bare-metal Raspberry Pi 3, descended from Digital Research CP/M-68K through CP/M-M3. The current kernel boots Circle in AArch32, mounts the disk images through FAT32, and starts the original BDOS and command processor at `A>` as user 0. Native application loading is the next phase. [BIOS and memory map](docs/compatibility.md#bios-interface)
 
 ## Rebuild and run
 
@@ -8,17 +8,21 @@ Use arm-none-eabi-gcc and arm-none-eabi-g++ **16.2.0**. Both are checked before 
 
 The build uses Python 3.12 or newer, GNU Make, patch, and Arm binutils. Host tests also use the native C compiler. On macOS, the QEMU stub uses Apple Clang from the Xcode Command Line Tools and GNU objcopy from Homebrew's binutils formula. On Linux it uses aarch64-linux-gnu-as and aarch64-linux-gnu-objcopy. Install QEMU with the raspi3b machine available. Circle and firmware are bundled.
 
+Run `make audit` once to fetch and verify the pinned CP/M-M3 archive, or place that exact archive at `vendor/cpm-m3.tgz` for an offline build. Normal builds use the local archive and leave its original sources intact.
+
     make doctor
     make -j4 kernel
     make bootdir
     make test
     make qemu
 
-The QEMU tests select raspi3b under qemu-system-aarch64. The EL3 stub parks secondary CPUs and enters AArch32 supervisor mode at 0x8000. `make qemu` runs two separate tests. `make qemu-boot` checks the build ID, Circle banner, board, memory and READY. `make qemu-console` waits for the echo banner, sends scripted serial input and compares the returned bytes. The transcripts are build/uart.log and build/console-uart.log. A signal 15 shutdown message is expected. QEMU bypasses the VideoCore firmware boot. The stub is excluded from the Pi card.
+The QEMU tests select raspi3b under qemu-system-aarch64. The EL3 stub parks secondary CPUs and enters AArch32 supervisor mode at 0x8000. `make qemu` checks the boot transcript and the serial echo fallback without an SD card. The transcripts are `build/uart.log` and `build/console-uart.log`. A signal 15 shutdown message is expected. QEMU bypasses the VideoCore firmware boot. The stub is excluded from the Pi card.
 
-Run `make qemu-interactive` from a terminal to try the UART console. At `Echo console`, type a line, correct it with Backspace, press Enter, and try Ctrl-C. To exit QEMU, press Ctrl-A followed by X. The echo example accepts up to 63 printable characters per line and ignores other control characters. The C console API in bios/console.h reports input status, reads bytes, and writes bytes. It normalizes CR, LF and CRLF to CR and DEL to backspace. Output bytes pass through as supplied.
+Run `make qemu-interactive` from a terminal with GNU mtools available. It attaches a disposable FAT32 card populated from the fixtures. At `A>`, try `DIR`, `TYPE README.TXT`, `B:`, `DIR`, and `A:`. Ctrl-C at an empty prompt warm-boots to the CCP. To exit QEMU, press Ctrl-A followed by X.
 
-Use make check to inspect the staged files without regenerating them. make clean removes generated build outputs. Optional make audit retrieves the checksum-pinned CP/M-M3 archive from GitHub and verifies the source inventory. It can also use a locally supplied vendor/cpm-m3.tgz. See docs/progress.md.
+Run `make qemu-ccp` with mtools and cpmtools available for the scripted acceptance test. The suite compares both drives' listings and the README bytes to cpmtools, tests an absent file and an unknown command, and repeats with changed disk contents. Transcripts are `build/ccp-original-uart.log` and `build/ccp-changed-uart.log`.
+
+Use `make check` to inspect the staged files without regenerating them. `make clean` removes generated build outputs. See [progress.md](docs/progress.md) for test results.
 
 ## CP/M disk fixtures
 
@@ -38,8 +42,10 @@ For cross-host testing, copy a scratch image and `diskdefs` into a working direc
 
 Copy the contents of build/boot to the root of a spare FAT32 microSD card. Use the files directly, without a parent boot folder. Power off before connecting a 3.3 V TTL USB serial adapter. Connect GPIO14 TX (physical pin 8) to adapter RX, GPIO15 RX (pin 10) to adapter TX, and common ground (pin 6). Leave adapter power disconnected. Use UART0 PL011 at 115200 baud, 8N1, with no flow control. Disable local echo in the serial terminal. Start capture before power-on, for example with `screen /dev/ttyUSB0 115200`.
 
-Confirm the build ID, board and nonzero memory followed by READY and the four storage diagnoses on UART. With the generated fixtures, compare the reported fingerprints to `build/storage-full-uart.log` from `make qemu-storage`. At `Echo console` on HDMI, use the USB keyboard to correct a line, hold a printable key to check repeat, press Ctrl-C, and enter lines until the screen scrolls. Unplug the keyboard and repeat the input checks over UART. Cold boot again with only the serial console and record the model and transcript. The memory split may vary. Boot diagnostics go to UART and post-boot Circle logs stay in its memory buffer.
+The USB keyboard defaults to US QWERTY. To change it, edit `cmdline.txt` in the root of the microSD card and reboot. Use `keymap=FR` for French AZERTY or `keymap=UK` for UK QWERTY. Keep any other options on the same line, separated by spaces. On an existing card, `keymap=US` also selects US QWERTY with the previous Circle kernel.
+
+Confirm the build ID, board and memory followed by READY and the four storage diagnoses on UART. With the generated fixtures, compare the fingerprints to `build/storage-full-uart.log` from `make qemu-storage`. At `A>` on HDMI, run `DIR` and `TYPE README.TXT`, correct a line with Backspace and press Ctrl-C at an empty prompt. Unplug the keyboard and repeat over UART. Cold boot again with only the serial console and record the model and transcript. Boot diagnostics go to UART and post-boot Circle logs stay in its memory buffer.
 
 ## Distribution
 
-Project code is GPL-3.0-or-later. See LICENSE and the original notices in the complete Circle source archive. Raspberry Pi firmware is separately licensed, supplied unmodified for Raspberry Pi use under vendor/firmware/LICENCE.broadcom. Preserve that notice. CP/M-M3 is excluded from the package. Prebuilt contains the matching kernel, symbols, map and captured serial log.
+Project code is GPL-3.0-or-later. See LICENSE and the original notices in the complete Circle source archive. Raspberry Pi firmware is separately licensed under vendor/firmware/LICENCE.broadcom. The locally supplied CP/M-M3 archive and linked local build contain separately copyrighted material. Preserve the upstream notices and verify redistribution rights before sharing a linked image. Prebuilt contains the historical 0.2 kernel, symbols, map and captured serial log.

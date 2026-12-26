@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "session.h"
+#include "native.h"
+#include <cpm.h>
+
+extern int bdosinit(void);
+extern int ccp(void);
+extern unsigned int m3_bdos(unsigned short function, unsigned int parameter);
+extern void bios_conout(unsigned char);
+extern void bios_wboot(void);
+extern char *copyrt;
+
+/* GCC's freestanding context saves the resident CCP stack across warm boot. */
+static void *ccp_context[5];
+static int ccp_active;
+static int restart_failed;
+
+unsigned int bdos(unsigned short function, unsigned int parameter)
+{
+    if (function == bdos_version_c)
+        return 0xff22; /* Local ARM architecture marker, CP/M 2.2 API level. */
+    return m3_bdos(function, parameter);
+}
+
+static void print(const char *text)
+{
+    while (*text)
+        bios_conout((unsigned char)*text++);
+}
+
+/* The upstream BDOS warm path assumes the BIOS never returns to its caller. */
+void m3_warm_start(void)
+{
+    bios_wboot();
+    restart_failed = 1;
+    if (ccp_active)
+        __builtin_longjmp(ccp_context, 1);
+}
+
+void cpm_os_boot(int cold)
+{
+    if (cold) {
+        restart_failed = 0;
+        bdosinit();
+        bdos(bdos_getsetusernumber_c, 0);
+        bdos(bdos_selectdisk_c, 0);
+        print("CP/M-ARM\r\nBased on ");
+        print(copyrt);
+        print("\r\n");
+    }
+
+    if (ccp_active)
+        __builtin_longjmp(ccp_context, 1);
+
+    ccp_active = 1;
+    (void)__builtin_setjmp(ccp_context);
+    cpm_reset_native();
+    if (!restart_failed) {
+        ccp();
+        bios_wboot();
+    }
+
+    /* A failed BIOS sync prevents handing control to a new CCP session. */
+    ccp_active = 0;
+    print("\r\nCP/M warm boot failed\r\n");
+}

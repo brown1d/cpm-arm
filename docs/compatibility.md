@@ -41,7 +41,7 @@ Common calls to verify (decimal numbers):
 | 33, 34, 35, 36 | Random read/write, compute file size, set random record |
 | 50 | Direct BIOS call (68K and ARM; not CP/M-80 2.2) |
 
-Compare widths, error codes, FCB field effects and data, not simply success banners. Version numbers are intentionally platform-dependent: CP/M-80 2.2 normally returns 0x0022; the audited 68K-derived source defines 0x2022. Define and document the honest ARM result rather than treating those as identical or impersonating another CPU. Unlisted and architecture-specific calls must be characterized separately; this matrix is not a claim of complete BDOS coverage.
+Version numbers differ by platform. CP/M-80 2.2 normally returns 0x0022, and the audited 68K-derived source defines 0x2022. CP/M-ARM returns 0xFF22 from BDOS 12, using a project-local architecture marker of 0xFF and retaining the 2.2 API level byte. Record widths, status codes, FCB effects and data for further calls as they are verified.
 
 ## BIOS interface
 
@@ -65,7 +65,7 @@ CP/M-80 2.2 exposes a jump table, CP/M-68K invokes its BIOS through TRAP #3 inte
 | 22 | `bios_setexc` | Return zero. Circle owns the ARM exception vectors. |
 | 255 | `bios_getbios` | Return the Pi BIOS descriptor with tag `CPI3` and version 1. |
 
-Functions 0–16 retain the classic CP/M-80 and CP/M-68K numbering. Functions 18–22 and 255 use the numbers in the pinned CP/M-M3 header. The phase 06 kernel uses the cold BIOS setup and then runs the echo console. Phase 07 supplies the real BDOS and CCP boot hooks.
+Functions 0–16 retain the classic CP/M-80 and CP/M-68K numbering. Functions 18–22 and 255 use the numbers in the pinned CP/M-M3 header. Phase 07 supplies the real BDOS and CCP boot hooks. The echo console is available as a diagnostic fallback when CP/M cannot start.
 
 For direct BIOS access on 68K and ARM, BDOS 50 receives a pointer to the packed BIOS parameter block (BPB):
 
@@ -94,6 +94,17 @@ These addresses are for the Pi 3 AArch32 build. Ranges are half-open. The linker
 The supplemental linker script reserves the TPA as a NOBITS section and rejects kernel overlap. The Circle reservation is passed to both assembly and C/C++ so the stacks, coherent area and heap start above it. The Pi adapter checks the linker range against Circle's reservation and checks the firmware-provided framebuffer range at startup. Framebuffer addresses depend on firmware and display configuration.
 
 The numbered BIOS tests passed on the host and through the packed BPB in a disposable Pi 3 QEMU probe. They read the directory markers on A–D, rejected invalid drives and out-of-range tracks and sectors, and verified that only the scratch record on A changed after a write and warm boot. The QEMU probe transcript is `build/bios-qemu-uart.log`. The phase 08 historical reference and native application comparisons remain pending.
+
+### Phase 07 BDOS and CCP evidence
+
+| Test | Observation on QEMU raspi3b |
+|---|---|
+| Cold entry and user areas | CCP reached `A>` as user 0. `USER 1` showed an empty directory at `1A>`. `USER 0` restored the original directory. |
+| CCP directory and text commands | `DIR` on A and B matched independent cpmtools listings. `TYPE README.TXT` matched the cpmtools extraction through the first CP/M text EOF. The modified disk had different text and an extra filename. |
+| Missing file, unknown command and warm boot | The CCP printed `No file` and `XYZZY?`. Ctrl-C at an empty prompt returned to `A>` and a subsequent `DIR` succeeded. The transcript contained one board startup. |
+| Direct BDOS diagnostic | Console status and direct status returned idle. Version returned 0xFF22. Search returned a DMA directory slot and exhausted with 0xFF. OPEN of a file absent in user 1 returned 0xFF. Sequential READ returned 263 exact records across a physical extent boundary and returned 1 at EOF. Drive selection and BIOS 50 CONOUT passed. Loader and execution calls returned errors. |
+
+Digital Research's June 1983 *CP/M-68K Programmer's Guide*, §§4.2.3, 4.2.5 and 4.2.8, provides the reference for the FCB, DMA directory slot and sequential read checks. The *CP/M-68K User's Guide*, chapter 5, describes the resident `DIR` and `TYPE` commands. Historical reference machines and native application execution remain pending. [Programmer's Guide](https://www.bitsavers.org/pdf/digitalResearch/cpm-68k/CPM-68K_Programmers_Guide_Jun83.pdf) · [User's Guide](https://www.bitsavers.org/pdf/digitalResearch/cpm-68k/CPM-68K_Users_Guide_Jun83.pdf)
 
 ## Assembly example 1 — HELLO
 

@@ -3,7 +3,7 @@ PY = python3
 # Circle consumes the kernel reservation in both startup.S and its C++ memory
 # code. The linker independently limits the actual image to below the TPA.
 TARGET_FLAGS = RASPPI=3 AARCH=32 OPTIMIZE="-O2 -DKERNEL_MAX_SIZE=0x01400000" \
-               EXTRAINCLUDE="-DNO_PHYSICAL_COUNTER -DNO_SDHOST -I$(CURDIR)/platform/pi3/libc"
+               EXTRAINCLUDE="-DNO_PHYSICAL_COUNTER -DNO_SDHOST -DDEFAULT_KEYMAP='\"US\"' -I$(CURDIR)/platform/pi3/libc"
 CIRCLE_LIB_DIRS = deps/circle/lib deps/circle/lib/usb deps/circle/lib/input deps/circle/lib/fs \
                   deps/circle/addon/SDCard deps/circle/addon/fatfs
 
@@ -15,7 +15,7 @@ AARCH64_AS ?= aarch64-linux-gnu-as
 AARCH64_OBJCOPY ?= aarch64-linux-gnu-objcopy
 endif
 
-.PHONY: all doctor audit kernel bootdir check disks check-disks test qemu qemu-boot qemu-console qemu-interactive qemu-storage clean
+.PHONY: all doctor audit kernel bootdir check disks check-disks test qemu qemu-boot qemu-console qemu-interactive qemu-storage qemu-ccp clean
 all: test qemu
 doctor:
 	$(PY) tools/project.py doctor "$(AARCH64_AS)" "$(AARCH64_OBJCOPY)"
@@ -52,10 +52,12 @@ build/entry.bin: tests/entry.S
 	$(AARCH64_OBJCOPY) -O binary build/entry.o $@.tmp
 	mv $@.tmp $@
 qemu: qemu-boot qemu-console
-qemu-boot qemu-console qemu-interactive: bootdir build/entry.bin
+qemu-boot qemu-console: bootdir build/entry.bin
 	$(PY) tools/qemu.py $(@:qemu-%=%)
 qemu-storage: bootdir build/entry.bin disks
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_storage.py
+qemu-ccp qemu-interactive: bootdir build/entry.bin disks
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_ccp.py $(@:qemu-%=%)
 clean:
 	rm -rf build
 	@if test -f deps/circle/Rules.mk; then set -e; \

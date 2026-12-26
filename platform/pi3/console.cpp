@@ -11,11 +11,13 @@
 #include <circle/serial.h>
 #include <circle/timer.h>
 #include <circle/startup.h>
+#include <circle/synchronize.h>
 #include <circle/usb/usbhcidevice.h>
 #include "../../apps/console_echo.h"
 #include "../../bios/console.h"
 #include "../../bios/console_backend.h"
 #include "../../bios/m3_bios.h"
+#include "../../cpm/session.h"
 #include "console.h"
 #include "storage.h"
 
@@ -86,6 +88,11 @@ void CheckTpa(CSerialDevice &uart, const CBcmFrameBuffer *framebuffer)
 }
 }
 
+extern "C" void cpm_sync_executable()
+{
+    SyncDataAndInstructionCache();
+}
+
 [[noreturn]] void RunConsole(CSerialDevice &uart)
 {
     CheckTpa(uart, nullptr);
@@ -112,7 +119,7 @@ void CheckTpa(CSerialDevice &uart, const CBcmFrameBuffer *framebuffer)
     cpm_console_bind(PiConsole::Read, PiConsole::Write, &console);
     cpm_bios_bind(&storage.Drives(), __cpm_tpa_start,
                   reinterpret_cast<uintptr_t>(__cpm_tpa_end) -
-                      reinterpret_cast<uintptr_t>(__cpm_tpa_start), nullptr);
+                      reinterpret_cast<uintptr_t>(__cpm_tpa_start), cpm_os_boot);
     bios_cboot();
     for (const char *p = "Echo console\r\n"; *p; ++p)
         cpm_console_putchar(static_cast<unsigned char>(*p));
