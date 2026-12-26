@@ -4,7 +4,9 @@ This release boots Circle in AArch32, identifies the board and memory over UART,
 
 ## Rebuild and run
 
-Tested on Debian 13 with Python 3.12+, GNU Make, arm-none-eabi GCC 14.2.1 (Debian 15:14.2.rel1-1), binutils 2.44 and QEMU 10.0.13. On Debian install make, python3, gcc-arm-none-eabi, binutils-arm-none-eabi, qemu-system-arm and binutils-aarch64-linux-gnu. Use a Linux VM on macOS for the same tool names. Circle and Pi firmware are bundled so the normal build works offline.
+Use arm-none-eabi-gcc and arm-none-eabi-g++ **16.2.0**. Both are checked before compilation. On Apple Silicon, Homebrew's arm-none-eabi-gcc formula supplies both drivers. Check the installed versions with -dumpfullversion. If switching from a previous checkout run make clean first. The historical prebuilt/ directory retains the original GCC 14.2.1 reference. Use build/boot for the 16.2.0 build.
+
+The Linux test used Python 3.12, GNU Make, Arm binutils 2.44 and QEMU 10.0.13. The QEMU stub requires aarch64-linux-gnu-as and aarch64-linux-gnu-objcopy. These are separate from the 32-bit compiler. Use a Linux VM if the cross-tools are unavailable locally. Circle and firmware are bundled.
 
     make doctor
     make -j4 kernel

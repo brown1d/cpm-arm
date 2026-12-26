@@ -51,10 +51,13 @@ def unpack(name):
 def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
+GCC_VERSION = "16.2.0"
+
 def compiler():
-    v = output("arm-none-eabi-gcc", "-dumpfullversion")
-    require(v == "14.2.1", "expected arm-none-eabi-gcc 14.2.1, got " + v)
-    return v
+    for tool in ("arm-none-eabi-gcc", "arm-none-eabi-g++"):
+        version = output(tool, "-dumpfullversion")
+        require(version == GCC_VERSION, f"expected {tool} {GCC_VERSION}, got {version}")
+    return GCC_VERSION
 
 def build_id():
     sources = [PI / n for n in ("main.cpp", "Makefile")] + [Path("Makefile")]
@@ -86,6 +89,14 @@ def run(task):
                 "missing raspi3b")
     elif task == "prepare":
         unpack("circle")
+        version = compiler()
+        stamp = Path("build/compiler-version")
+        if not stamp.exists() or stamp.read_text() != version:
+            for base in (Path("deps/circle/lib"), PI):
+                if any(base.glob("*.o")) or (base / "libcircle.a").exists():
+                    raise ValueError("Compiler changed or unknown. Run make clean and rebuild.")
+            stamp.parent.mkdir(exist_ok=True)
+            stamp.write_text(version)
         header = PI / "build_id.h"
         value = '#define BUILD_ID "' + build_id() + '"\n'
         if not header.exists() or header.read_text() != value:

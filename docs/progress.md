@@ -28,3 +28,9 @@ Implemented platform/pi3/main.cpp, config.txt, vendor/firmware, tests/entry.S, t
 Kernel SHA-256 was 710401b9eaa5d1e5854166a33cb494b6f35fc794ea963e4051cba2efbf7f4363.
 
 Pending hardware checks include firmware loading from microSD, physical UART routing and cold boot on Pi 3B/3B+. Phase 03 adds HDMI, keyboard and console input.
+
+## Toolchain update after 0.2
+
+The user selected arm-none-eabi-gcc 16.2.0. Updated tools/project.py, tests/test_compiler.py, README.md and docs/handoff.md. Require the matching G++ driver for Circle. Existing objects with no matching compiler stamp were rejected as intended.
+
+Ran make clean, make doctor and make -j6 test qemu on Linux using the checksum-verified Homebrew x86_64 Linux compiler package relocated for this workspace, Debian binutils 2.44 and QEMU 10.0.13. All six tests passed. QEMU reached READY with p02-b6b9d2baa984. The new kernel SHA-256 is 76ca03bbbb84e9625fcc72375e9657d8dba40b698c79b9cffd3c0b0d0248558f. Native macOS and physical Pi checks remain pending. The original prebuilt snapshot is unchanged.
