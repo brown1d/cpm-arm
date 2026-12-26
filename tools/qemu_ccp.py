@@ -108,11 +108,17 @@ def main(mode):
     with tempfile.TemporaryDirectory(dir="build") as tmp:
         work = Path(tmp)
         card = work / "card.img"
-        make_card(card, fixtures)
         if mode == "interactive":
+            system = work / "system.dsk"
+            files = seeds("A")
+            for name in ("HELLO.ARM", "BIOSTEST.ARM", "ED.ARM", "PIP.ARM", "SYNC.ARM"):
+                files[name] = (Path("build/apps") / name).read_bytes()
+            system.write_bytes(image_bytes(files))
+            make_card(card, {**fixtures, DRIVES["A"]: system})
             return subprocess.call(qemu_command("mon:stdio") +
                                    ["-drive", f"if=sd,format=raw,file={card}"])
 
+        make_card(card, fixtures)
         changed = work / "changed.dsk"
         files = seeds("A")
         files["README.TXT"] = b"".join(

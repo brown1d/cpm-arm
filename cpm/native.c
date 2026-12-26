@@ -86,8 +86,11 @@ static unsigned short read_image(cpm_lpb_t *load, unsigned char *image, size_t c
         remaining -= count;
 
         status = bdos(bdos_readsequential_c, fcb);
-        if (!remaining)
-            return status == 1 ? 0 : status == 0 ? LOAD_BAD_HEADER : LOAD_READ_ERROR;
+        if (!remaining) {
+            if (status == 1)
+                return 0;
+            return status == 0 ? LOAD_BAD_HEADER : LOAD_READ_ERROR;
+        }
         if (status)
             return LOAD_READ_ERROR;
     }
@@ -96,10 +99,12 @@ static unsigned short read_image(cpm_lpb_t *load, unsigned char *image, size_t c
 /* BDOS 59 receives an already-open sequential FCB and the caller's DMA address. */
 unsigned short pgmld(void *request, void *dma)
 {
-    if (!request || running)
+    if (running)
+        return LOAD_BAD_HEADER;
+    pending_entry = 0;
+    if (!request)
         return LOAD_BAD_HEADER;
     cpm_lpb_t *load = request;
-    pending_entry = 0;
     load->basepage = NULL;
     if (!load->fcb || (load->fcb[9] & 0x7f) != 'A' ||
         (load->fcb[10] & 0x7f) != 'R' || (load->fcb[11] & 0x7f) != 'M' || load->flags)

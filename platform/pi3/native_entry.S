@@ -9,6 +9,8 @@ cpm_enter_arm:
     adr lr, .Lreturned
     bx r1
 .Lreturned:
-    bl m3_warm_start
+    mov r0, #0
+    mov r1, #0
+    bl bdos
     udf #0
 .size cpm_enter_arm, . - cpm_enter_arm

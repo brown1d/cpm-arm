@@ -13,7 +13,7 @@ Reference targets: CP/M-80 2.2 and CP/M-68K 1.x, running on real machines or emu
 
 ## BDOS calling conventions
 
-| | CP/M-80 | CP/M-68K | CP/M-ARM (proposed) |
+| | CP/M-80 | CP/M-68K | CP/M-ARM |
 |---|---|---|---|
 | Function | C | D0.W | R0 |
 | Scalar/pointer parameter | DE (E for byte) | D1.W/D1.L | R1 |
@@ -22,7 +22,7 @@ Reference targets: CP/M-80 2.2 and CP/M-68K 1.x, running on real machines or emu
 | Entry | COM at 0100H | Native 68K executable/base page | Checked .ARM executable, R0 = base page |
 | Byte order | Little-endian | Big-endian | Little-endian |
 
-For ARM, preserve the upstream CP/M-M3 C-call convention (AAPCS32) and 256-byte base page, including BDOS pointer at 0x28, FCB2 at 0x38, FCB1 at 0x5C and command tail/default DMA at 0x80. Use an 8-byte aligned stack at public call boundaries, preserve callee-saved registers and support instruction-state interworking through BLX. Test layouts with static assertions, not host-native pointer types. The entry point and ARM executable header will be finalized in phase 08. An optional SVC interface can be considered separately; it is not the baseline.
+For ARM, preserve the upstream CP/M-M3 C-call convention (AAPCS32) and 256-byte base page, including BDOS pointer at 0x28, FCB2 at 0x38, FCB1 at 0x5C and command tail/default DMA at 0x80. Use an 8-byte aligned stack at public call boundaries, preserve callee-saved registers and support instruction-state interworking through BLX. The target build asserts the base-page and BIOS parameter block layouts. The native regression exercises A32 and Thumb entry, the command tail, both default FCBs and DMA. [Published ARM ABI and file format](arm-abi.md)
 
 Common calls to verify (decimal numbers):
 
@@ -63,6 +63,7 @@ CP/M-80 2.2 exposes a jump table, CP/M-68K invokes its BIOS through TRAP #3 inte
 | 19, 20 | `bios_getiobyte`, `bios_setiobyte` | Read or store the low eight bits of the IOBYTE. The Pi console stays on its configured devices. |
 | 21 | `bios_flush` | Sync all available images. Return 0 on success or 1 if any sync fails. The direct dispatcher returns this status so callers can observe a flush failure. |
 | 22 | `bios_setexc` | Return zero. Circle owns the ARM exception vectors. |
+| 24 | CP/M-ARM drive status | P1 is a zero-based drive number. Return 0 for writable, 1 for storage write protection or 2 for unavailable. The call leaves drive selection unchanged. Use BDOS 29 for the separate BDOS software read-only vector. |
 | 255 | `bios_getbios` | Return the Pi BIOS descriptor with tag `CPI3` and version 1. |
 
 Functions 0–16 retain the classic CP/M-80 and CP/M-68K numbering. Functions 18–22 and 255 use the numbers in the pinned CP/M-M3 header. Phase 07 supplies the real BDOS and CCP boot hooks. The echo console is available as a diagnostic fallback when CP/M cannot start.
@@ -93,7 +94,7 @@ These addresses are for the Pi 3 AArch32 build. Ranges are half-open. The linker
 
 The supplemental linker script reserves the TPA as a NOBITS section and rejects kernel overlap. The Circle reservation is passed to both assembly and C/C++ so the stacks, coherent area and heap start above it. The Pi adapter checks the linker range against Circle's reservation and checks the firmware-provided framebuffer range at startup. Framebuffer addresses depend on firmware and display configuration.
 
-The numbered BIOS tests passed on the host and through the packed BPB in a disposable Pi 3 QEMU probe. They read the directory markers on A–D, rejected invalid drives and out-of-range tracks and sectors, and verified that only the scratch record on A changed after a write and warm boot. The QEMU probe transcript is `build/bios-qemu-uart.log`. The phase 08 historical reference and native application comparisons remain pending.
+The numbered BIOS tests passed on the host and through the packed BPB in a disposable Pi 3 QEMU probe. They read the directory markers on A–D, rejected invalid drives and out-of-range tracks and sectors, and verified that only the scratch record on A changed after a write and warm boot. The QEMU probe transcript is `build/bios-qemu-uart.log`. Phase 08 additionally verifies BDOS 50 CONOUT from a native transient. Historical reference comparisons remain pending.
 
 ### Phase 07 BDOS and CCP evidence
 
@@ -104,135 +105,43 @@ The numbered BIOS tests passed on the host and through the packed BPB in a dispo
 | Missing file, unknown command and warm boot | The CCP printed `No file` and `XYZZY?`. Ctrl-C at an empty prompt returned to `A>` and a subsequent `DIR` succeeded. The transcript contained one board startup. |
 | Direct BDOS diagnostic | Console status and direct status returned idle. Version returned 0xFF22. Search returned a DMA directory slot and exhausted with 0xFF. OPEN of a file absent in user 1 returned 0xFF. Sequential READ returned 263 exact records across a physical extent boundary and returned 1 at EOF. Drive selection and BIOS 50 CONOUT passed. Loader and execution calls returned errors. |
 
-Digital Research's June 1983 *CP/M-68K Programmer's Guide*, §§4.2.3, 4.2.5 and 4.2.8, provides the reference for the FCB, DMA directory slot and sequential read checks. The *CP/M-68K User's Guide*, chapter 5, describes the resident `DIR` and `TYPE` commands. Historical reference machines and native application execution remain pending. [Programmer's Guide](https://www.bitsavers.org/pdf/digitalResearch/cpm-68k/CPM-68K_Programmers_Guide_Jun83.pdf) · [User's Guide](https://www.bitsavers.org/pdf/digitalResearch/cpm-68k/CPM-68K_Users_Guide_Jun83.pdf)
+Digital Research's June 1983 *CP/M-68K Programmer's Guide*, §§4.2.3, 4.2.5 and 4.2.8, provides the reference for the FCB, DMA directory slot and sequential read checks. The *CP/M-68K User's Guide*, chapter 5, describes the resident `DIR` and `TYPE` commands. Historical reference machines remain pending. [Programmer's Guide](https://www.bitsavers.org/pdf/digitalResearch/cpm-68k/CPM-68K_Programmers_Guide_Jun83.pdf) · [User's Guide](https://www.bitsavers.org/pdf/digitalResearch/cpm-68k/CPM-68K_Users_Guide_Jun83.pdf)
 
-## Assembly example 1 — HELLO
+## Cross-architecture assembly tests
 
-All three use BDOS 9 to print the same CR/LF-terminated message (the final dollar sign is the BDOS string delimiter), then BDOS 0 to warm boot. Expected output: `Hello from CP/M` followed by CR/LF and a return to the CCP without resetting the machine.
+| Target | HELLO source | BIOSTEST source | Result |
+|---|---|---|---|
+| CP/M-80 2.2 | [Z80](../tests/reference/z80/hello.asm) | [Z80](../tests/reference/z80/biostest.asm) | Reference OS run pending |
+| CP/M-68K 1.x | [68000](../tests/reference/m68k/hello.s) | [68000](../tests/reference/m68k/biostest.s) | Reference OS run pending |
+| CP/M-ARM | [ARM and Thumb](../apps/arm/hello.S) | [ARM](../apps/arm/biostest.S) | Passed on QEMU raspi3b. Physical Pi pending. |
 
-### Z80 (CP/M-80)
+Compare the application output, excluding the command echo and CCP prompt. HELLO prints `Hello, DAVID` followed by CR/LF. The reference programs use a fixed argument in their BDOS 9 string. ARM reads `DAVID` from its command tail and prints it using BDOS 2. The reference programs and the Thumb test use BDOS 0. The A32 HELLO also verifies return through LR. BIOSTEST prints one `B` without a newline and warm-boots through BDOS 0. CP/M-80 calls CONOUT via the BIOS jump table. CP/M-68K and CP/M-ARM issue BDOS 50 with the function and parameter fields packed in the target byte order.
 
-```asm
-        ORG     0100H
-        LD      C,9
-        LD      DE,MSG
-        CALL    0005H
+### Build and run
 
-        LD      C,0
-        CALL    0005H
+For CP/M-80, assemble with a Z80 assembler that supports the source syntax and raw binary output. With Pasmo, run the following from the repository root and copy the binaries to a CP/M-80 2.2 test disk.
 
-MSG:    DB      'Hello from CP/M',13,10,'$'
+```sh
+pasmo --bin tests/reference/z80/hello.asm HELLO.COM
+pasmo --bin tests/reference/z80/biostest.asm BIOSTEST.COM
 ```
 
-### Motorola 68000 (CP/M-68K)
+For CP/M-68K, copy `HELLO.S` and `BIOSTEST.S` from `tests/reference/m68k` to a test disk. In CP/M-68K, use an initialized Digital Research AS68 and link each relocatable command with LO68. See chapters 5 and 6 for the AS68 setup and linker options. [CP/M-68K Programmer's Guide, June 1983](https://www.bitsavers.org/pdf/digitalResearch/cpm-68k/CPM-68K_Programmers_Guide_Jun83.pdf)
 
-```asm
-        MOVE.W  #9,D0
-        MOVE.L  #MSG,D1
-        TRAP    #2
-
-        MOVE.W  #0,D0
-        TRAP    #2
-
-MSG:    DC.B    'Hello from CP/M',13,10,'$'
-        EVEN
+```text
+AS68 -L HELLO.S
+LO68 -R -O HELLO.68K HELLO.O
+AS68 -L BIOSTEST.S
+LO68 -R -O BIOSTEST.68K BIOSTEST.O
 ```
 
-### ARM (GNU assembler, AArch32)
+On each reference system, run `HELLO` twice and then `BIOSTEST`. Record the version banner, assembler and linker versions, platform, and exact console transcript. The reference build commands and OS runs still need verification.
 
-```asm
-        .syntax unified
-        .arm
-        .text
-        .global hello_entry
-
-hello_entry:
-        ldr     r4, [r0, #0x28]  @ BDOS entry from base page
-
-        mov     r0, #9
-        ldr     r1, =msg
-        blx     r4
-
-        mov     r0, #0
-        mov     r1, #0
-        blx     r4
-        b       .               @ BDOS 0 must not return here
-
-msg:
-        .asciz  "Hello from CP/M\r\n$"
-        .balign 4
-        .ltorg
-```
-
-These are program bodies: assemble the Z80 at 0100H as a COM, and link the 68000 and ARM bodies with the appropriate native loader/header and entry convention. The ARM body uses the proposed base-page ABI, not a Linux system call. These bodies are not yet complete packaged executables.
-
-## Assembly example 2 — BIOSTEST
-
-Each fragment directly requests BIOS CONOUT (index 4) with ASCII B (0x42), then returns to the CCP via BDOS 0. The output is a single B, without a newline. Run it separately from HELLO, checking the exact application output. For Z80, the address operand of the JMP at 0000H points to WBOOT (index 1); CONOUT is three 3-byte entries further on. This assumes the standard CP/M-80 2.2 jump table.
-
-### Z80 (CP/M-80)
-
-```asm
-        ORG     0100H
-        LD      C,42H
-        CALL    BIOSOUT
-        LD      C,0
-        CALL    0005H
-
-BIOSOUT:
-        LD      HL,(0001H)      ; WBOOT entry
-        LD      DE,9
-        ADD     HL,DE           ; CONOUT entry
-        JP      (HL)            ; BIOS returns to caller
-```
-
-### Motorola 68000 (CP/M-68K)
-
-```asm
-        MOVE.W  #50,D0
-        MOVE.L  #BPB,D1
-        TRAP    #2
-
-        MOVE.W  #0,D0
-        TRAP    #2
-
-        EVEN
-BPB:    DC.W    4
-        DC.L    $42,0
-```
-
-### ARM (GNU assembler, AArch32)
-
-```asm
-        .syntax unified
-        .arm
-        .text
-        .global bios_entry
-
-bios_entry:
-        ldr     r4, [r0, #0x28]
-        mov     r0, #50
-        ldr     r1, =bpb
-        blx     r4
-
-        mov     r0, #0
-        mov     r1, #0
-        blx     r4
-        b       .
-
-        .balign 2
-bpb:
-        .hword  4
-        .word   0x42, 0
-        .balign 4
-        .ltorg
-```
-
-The 68K and ARM BPBs use the same offsets and values, encoded in the respective architecture's byte order. The 68K application need not invoke TRAP #3 directly.
+On ARM, run `make qemu-native`. The test boots the production kernel with a disposable read-only image, compares exact output and records `build/native-uart.log`. It also runs [ABITEST](../tests/native_abi.S) to verify an aligned entry stack, command tail, default FCBs, BDOS 12 and a sequential read into the default DMA buffer. It rejects bad executables and checks the card hash before and after execution.
 
 ## Compatibility suite and acceptance matrix
 
-Implement independent assembly sources for each architecture in phase 08, with shared fixture descriptions and expected results. Earlier phases implement underlying dispatcher and BIOS-level regressions. Run equivalent test operations and record architecture-specific differences. The reference OS and native application runs below remain pending.
+The cross-architecture sources cover HELLO and BIOSTEST. Earlier phases exercise the BDOS and BIOS dispatchers. The remaining native application cases, reference OS runs and historical media interchange below are pending unless a result is recorded.
 
 | Test | Required observations | Relevant phase |
 |---|---|---|
@@ -247,7 +156,7 @@ Implement independent assembly sources for each architecture in phase 08, with s
 | DRVTEST | Select/query drives, copy a known file between drives and verify original, unavailable or write-protected destination | 05–09 |
 | MEMTEST | Native entry/base page or CP/M-80 low-memory vectors, FCBs, command tail, default DMA and TPA boundaries; verify ARM ABI and aligned stack | 06, 08 |
 | INTERCHANGE | CP/M-80 creates file, ARM reads/modifies, 68K reads resulting records, cpmtools confirms contents | 04, 08 |
-| ED / PIP | Original or documented compatible utilities operate on real CP/M files and produce equivalent contents; persistence after flush/cold boot | 09, 10 |
+| ED / PIP | Native command subsets passed in QEMU, including cpmtools comparison, full/write-protected destinations and reboot persistence. Physical Pi and reference OS results pending. [Commands and test coverage](utilities.md) | 09, 10 |
 
 Use disposable disk images, and initialize common fixtures independently of the system under test. For interchange, configure equivalent geometry including reserved tracks, record mapping, blocks, directory and extent conventions. If necessary, use an alternate mutually supported geometry for the interoperability fixture while retaining the four normal 8 MiB images. Do not mistake a file converted or copied by a host tool for evidence of raw disk-image interchange. Flush and unmount before handing a raw image to another system. Compare exact logical records and hashes, not arbitrary unused/padding bytes. Record transport and any limitations.
 

@@ -15,6 +15,9 @@ M3_PATCHES = tuple(
     for path, patch in (("dri-68k/ccp.c", "m3-ccp.patch"), ("glue/calledbydri.c", "m3-calledbydri.patch"))
 )
 CIRCLE_PATCHES = (
+    ("pagetable.cpp", Path("vendor/circle-executable-tpa.patch"),
+     "39eebd62da531c08dd5b8baf3800466baf19212d8d6b28247cdb85cdb9dc8aee",
+     "5aed1026a6896ee7921ce22eef4cb1b49b11b5f4edd317733700e67a347f716a"),
     ("input/keyboardbehaviour.cpp", Path("vendor/circle-keyboard-repeat.patch"),
      "eba23e10f710f5fa3110f16c10bd0f9453719d2da29fb563d3de5ee2b4ea92dd",
      "dce2cc6757b2eabe275610045c053ebbf260b74bcdbd7fcaf41e1d782ff60208"),
@@ -116,7 +119,7 @@ def build_id():
     h = hashlib.sha256((CIRCLE + M3 + compiler()).encode())
     for src in sources:
         h.update(src.read_bytes())
-    return "p08-" + h.hexdigest()[:12]
+    return "p09-" + h.hexdigest()[:12]
 
 def validate(root):
     for name, checksum in FIRMWARE.items():

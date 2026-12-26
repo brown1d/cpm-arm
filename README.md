@@ -1,6 +1,6 @@
 # CP/M-ARM | Raspberry Pi 3 bring-up
 
-CP/M-ARM is a native 32-bit ARM port in development for bare-metal Raspberry Pi 3, descended from Digital Research CP/M-68K through CP/M-M3. The current kernel boots Circle in AArch32, mounts the disk images through FAT32, and starts the original BDOS and command processor at `A>` as user 0. Native application loading is the next phase. [BIOS and memory map](docs/compatibility.md#bios-interface)
+CP/M-ARM is a native 32-bit ARM port in development for bare-metal Raspberry Pi 3, descended from Digital Research CP/M-68K through CP/M-M3. The current kernel boots Circle in AArch32, mounts the disk images through FAT32, and starts the original BDOS and command processor at `A>` as user 0. The CCP loads native AArch32 applications from CP/M disk images. [ARM application ABI](docs/arm-abi.md) · [BIOS and memory map](docs/compatibility.md#bios-interface)
 
 ## Rebuild and run
 
@@ -18,9 +18,23 @@ Run `make audit` once to fetch and verify the pinned CP/M-M3 archive, or place t
 
 The QEMU tests select raspi3b under qemu-system-aarch64. The EL3 stub parks secondary CPUs and enters AArch32 supervisor mode at 0x8000. `make qemu` checks the boot transcript and the serial echo fallback without an SD card. The transcripts are `build/uart.log` and `build/console-uart.log`. A signal 15 shutdown message is expected. QEMU bypasses the VideoCore firmware boot. The stub is excluded from the Pi card.
 
-Run `make qemu-interactive` from a terminal with GNU mtools available. It attaches a disposable FAT32 card populated from the fixtures. At `A>`, try `DIR`, `TYPE README.TXT`, `B:`, `DIR`, and `A:`. Ctrl-C at an empty prompt warm-boots to the CCP. To exit QEMU, press Ctrl-A followed by X.
+Run `make qemu-interactive` from a terminal with GNU mtools available. It attaches a disposable FAT32 card populated from the fixtures. At `A>`, try `HELLO DAVID`, `DIR` or `TYPE README.TXT`. Ctrl-C at an empty prompt warm-boots to the CCP. To exit QEMU, press Ctrl-A followed by X.
 
 Run `make qemu-ccp` with mtools and cpmtools available for the scripted acceptance test. The suite compares both drives' listings and the README bytes to cpmtools, tests an absent file and an unknown command, and repeats with changed disk contents. Transcripts are `build/ccp-original-uart.log` and `build/ccp-changed-uart.log`.
+
+Run `make qemu-native` for the ARM and Thumb loader, command-tail, default DMA and malformed-file tests. The transcript is `build/native-uart.log`. Run `make apps` to build `build/apps/HELLO.ARM` and `build/apps/BIOSTEST.ARM`.
+
+To try HELLO on the Pi, install it inside a copy of your CP/M A: image before putting that image on the FAT32 card. Run from the repository root after `make disks apps`, with cpmtools on PATH.
+
+```sh
+test ! -e build/disks/TESTSYS.DSK &&
+cp build/disks/DISKS/SYSTEM.DSK build/disks/TESTSYS.DSK &&
+(cd build/disks && cpmcp -f cpm-arm TESTSYS.DSK ../apps/HELLO.ARM 0:HELLO.ARM)
+```
+
+Copy `TESTSYS.DSK` into the card's `DISKS` folder, point the A entry in `CPM.INI` to `/DISKS/TESTSYS.DSK` and boot the rebuilt kernel. At the CCP prompt, enter `HELLO DAVID`.
+
+`make apps` also builds `ED.ARM`, `PIP.ARM` and `SYNC.ARM`. They are included on the disposable A: disk used by `make qemu-interactive`. Run `make qemu-utilities` for the editing, copying, sync and failure tests. [ED and PIP walkthrough](docs/utilities.md)
 
 Use `make check` to inspect the staged files without regenerating them. `make clean` removes generated build outputs. See [progress.md](docs/progress.md) for test results.
 

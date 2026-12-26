@@ -15,7 +15,7 @@ AARCH64_AS ?= aarch64-linux-gnu-as
 AARCH64_OBJCOPY ?= aarch64-linux-gnu-objcopy
 endif
 
-.PHONY: all doctor audit kernel bootdir check disks check-disks test qemu qemu-boot qemu-console qemu-interactive qemu-storage qemu-ccp clean
+.PHONY: all doctor audit kernel bootdir check disks check-disks apps test qemu qemu-boot qemu-console qemu-interactive qemu-storage qemu-ccp qemu-native qemu-utilities clean
 all: test qemu
 doctor:
 	$(PY) tools/project.py doctor "$(AARCH64_AS)" "$(AARCH64_OBJCOPY)"
@@ -36,6 +36,32 @@ disks: build/disks/disk_geometry.h
 	$(PY) tools/disks.py generate
 check-disks: disks
 	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/disks.py verify
+apps: build/apps/HELLO.ARM build/apps/BIOSTEST.ARM build/apps/ED.ARM build/apps/PIP.ARM build/apps/SYNC.ARM
+build/apps/hello.o build/apps/thumb.o: apps/arm/hello.S
+build/apps/biostest.o: apps/arm/biostest.S
+build/apps/native_abi.o: tests/native_abi.S
+build/apps/hello.o build/apps/thumb.o build/apps/biostest.o build/apps/native_abi.o: apps/arm/header.inc cpm/arm_abi.h
+	mkdir -p build/apps
+	arm-none-eabi-gcc -mcpu=cortex-a53 $(if $(filter %/thumb.o,$@),-DCPM_APP_THUMB) -c $(filter %.S,$^) -o $@
+build/apps/%.elf: build/apps/%.o apps/arm/image.ld
+	arm-none-eabi-ld --no-warn-rwx-segments -T apps/arm/image.ld $< -o $@
+build/apps/start.o: apps/arm/start.S apps/arm/header.inc cpm/arm_abi.h
+	mkdir -p build/apps
+	arm-none-eabi-gcc -mcpu=cortex-a53 -c $< -o $@
+build/apps/ed.o build/apps/pip.o build/apps/sync.o build/apps/utility.o: build/apps/%.o: apps/arm/%.c apps/arm/utility.h cpm/arm_abi.h
+	mkdir -p build/apps
+	arm-none-eabi-gcc -mcpu=cortex-a53 -marm -Os -std=c11 -Wall -Wextra -Werror -ffreestanding -ffunction-sections -fdata-sections -c $< -o $@
+build/apps/ed.elf build/apps/pip.elf build/apps/sync.elf: build/apps/%.elf: build/apps/%.o build/apps/start.o build/apps/utility.o apps/arm/image.ld
+	arm-none-eabi-ld --no-warn-rwx-segments --gc-sections -T apps/arm/image.ld $(filter %.o,$^) -o $@
+build/apps/HELLO.ARM: build/apps/hello.elf
+build/apps/THUMB.ARM: build/apps/thumb.elf
+build/apps/BIOSTEST.ARM: build/apps/biostest.elf
+build/apps/ABITEST.ARM: build/apps/native_abi.elf
+build/apps/ED.ARM: build/apps/ed.elf
+build/apps/PIP.ARM: build/apps/pip.elf
+build/apps/SYNC.ARM: build/apps/sync.elf
+build/apps/HELLO.ARM build/apps/THUMB.ARM build/apps/BIOSTEST.ARM build/apps/ABITEST.ARM build/apps/ED.ARM build/apps/PIP.ARM build/apps/SYNC.ARM:
+	arm-none-eabi-objcopy -O binary -j .image $< $@
 build/test-console: tests/test_console.c bios/console_core.c bios/console.h bios/console_backend.h apps/console_echo.c apps/console_echo.h
 	mkdir -p build
 	$(CC) -std=c99 -Wall -Wextra -Werror tests/test_console.c bios/console_core.c apps/console_echo.c -o $@
@@ -58,6 +84,11 @@ qemu-storage: bootdir build/entry.bin disks
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_storage.py
 qemu-ccp qemu-interactive: bootdir build/entry.bin disks
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_ccp.py $(@:qemu-%=%)
+qemu-interactive: apps
+qemu-native: bootdir build/entry.bin disks apps build/apps/THUMB.ARM build/apps/ABITEST.ARM
+	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_native.py
+qemu-utilities: bootdir build/entry.bin disks apps
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_utilities.py
 clean:
 	rm -rf build
 	@if test -f deps/circle/Rules.mk; then set -e; \

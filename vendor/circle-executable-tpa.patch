@@ -1,0 +1,25 @@
+--- a/pagetable.cpp
++++ b/pagetable.cpp
+@@ -48,6 +48,10 @@
+ 
+ #if RASPPI <= 3
+ 
++// The CP/M kernel supplies a section-aligned TPA. Other kernels leave it undefined.
++extern "C" u8 __cpm_tpa_start[] __attribute__ ((weak));
++extern "C" u8 __cpm_tpa_end[] __attribute__ ((weak));
++
+ CPageTable::CPageTable (u32 nMemSize)
+ :	m_pTable ((u32 *) MEM_PAGE_TABLE1)
+ {
+@@ -60,7 +64,10 @@
+ 		u32 nAttributes = ARMV6MMU_FAULT;
+ 
+ 		extern u8 _etext;
+-		if (nBaseAddress < (u32) &_etext)
++		if (   nBaseAddress < (u32) &_etext
++		    || (   nBaseAddress >= (u32) __cpm_tpa_start
++		        && nBaseAddress < (u32) __cpm_tpa_end
++		        && nBaseAddress < nMemSize))
+ 		{
+ 			nAttributes = ARMV6MMUL1SECTION_NORMAL;
+ 		}

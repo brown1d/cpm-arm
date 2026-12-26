@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "m3_bios.h"
 #include "console.h"
+#include "../cpm/arm_abi.h"
 #include <string.h>
 
 _Static_assert(sizeof(cpm_bpb_t) == 10 && offsetof(cpm_bpb_t, p1) == 2 &&
@@ -169,6 +170,11 @@ uintptr_t cpm_bios_call(unsigned function, uintptr_t p1, uintptr_t p2)
     case M3_SETIO: bios_setiobyte((uint16_t)p1); return 0;
     case M3_FLUSH: return bios_flush();
     case M3_SETVEC: return (uintptr_t)bios_setexc((uint16_t)p1, (void *)p2);
+    case CPM_ARM_BIOS_DRIVE_STATUS:
+        if (p1 >= CPM_DRIVE_COUNT || !available((unsigned)p1))
+            return CPM_ARM_DRIVE_UNAVAILABLE;
+        return disks->read_only_mask & (1u << p1) ?
+               CPM_ARM_DRIVE_READ_ONLY : CPM_ARM_DRIVE_WRITABLE;
     case M3_GETBIOS: return (uintptr_t)bios_getbios();
     default: return 0;
     }
