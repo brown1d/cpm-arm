@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <circle/devicenameservice.h>
+#include <circle/bcmframebuffer.h>
 #include <circle/exceptionhandler.h>
 #include <circle/input/keyboardbuffer.h>
 #include <circle/interrupt.h>
 #include <circle/koptions.h>
+#include <circle/memory.h>
+#include <circle/memorymap.h>
 #include <circle/screen.h>
 #include <circle/serial.h>
 #include <circle/timer.h>
+#include <circle/startup.h>
 #include <circle/usb/usbhcidevice.h>
 #include "../../apps/console_echo.h"
 #include "../../bios/console.h"
 #include "../../bios/console_backend.h"
+#include "../../bios/m3_bios.h"
 #include "console.h"
 #include "storage.h"
+
+extern "C" unsigned char __cpm_tpa_start[], __cpm_tpa_end[];
 
 namespace {
 class PiConsole {
@@ -61,10 +68,27 @@ private:
         console.keyboard = nullptr;
     }
 };
+
+void CheckTpa(CSerialDevice &uart, const CBcmFrameBuffer *framebuffer)
+{
+    const auto start = reinterpret_cast<uintptr_t>(__cpm_tpa_start);
+    const auto end = reinterpret_cast<uintptr_t>(__cpm_tpa_end);
+    const auto base = framebuffer ? framebuffer->GetBuffer() : 0;
+    const auto size = framebuffer ? framebuffer->GetSize() : 0;
+    const bool overlaps_screen = size && base < end && (base >= start || size > start - base);
+    if (start < MEM_KERNEL_START || end <= start || end - start != 16 * MEGABYTE ||
+        end > MEM_KERNEL_END || CMemorySystem::Get()->GetMemSize() <= MEM_HEAP_START + PAGE_RESERVE ||
+        overlaps_screen) {
+        static const char error[] = "FAIL CP/M TPA memory layout\n";
+        uart.Write(error, sizeof error - 1);
+        halt();
+    }
+}
 }
 
 [[noreturn]] void RunConsole(CSerialDevice &uart)
 {
+    CheckTpa(uart, nullptr);
     CKernelOptions options;
     CExceptionHandler exceptions;
     CScreenDevice screen(options.GetWidth(), options.GetHeight());
@@ -74,7 +98,9 @@ private:
     CUSBHCIDevice usb(&interrupts, &timer, TRUE);
     PiConsole console(uart);
 
-    if (screen.Initialize())
+    bool screen_ready = screen.Initialize();
+    CheckTpa(uart, screen.GetFrameBuffer());
+    if (screen_ready)
         console.screen = &screen;
     if (interrupts.Initialize() && timer.Initialize()) {
         storage.Initialize(uart);
@@ -84,6 +110,10 @@ private:
 
     uart.SetOptions(0);
     cpm_console_bind(PiConsole::Read, PiConsole::Write, &console);
+    cpm_bios_bind(&storage.Drives(), __cpm_tpa_start,
+                  reinterpret_cast<uintptr_t>(__cpm_tpa_end) -
+                      reinterpret_cast<uintptr_t>(__cpm_tpa_start), nullptr);
+    bios_cboot();
     for (const char *p = "Echo console\r\n"; *p; ++p)
         cpm_console_putchar(static_cast<unsigned char>(*p));
 

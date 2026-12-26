@@ -80,16 +80,18 @@ def compiler():
     return GCC_VERSION
 
 def build_id():
-    sources = [PI / n for n in ("main.cpp", "console.cpp", "console.h", "storage.cpp", "storage.h", "libc/string.h", "Makefile")]
+    sources = [PI / n for n in ("main.cpp", "console.cpp", "console.h", "storage.cpp", "storage.h",
+                                 "libc/string.h", "tpa.ld", "Makefile")]
     sources += [Path(n) for n in ("bios/console_core.c", "bios/console.h", "bios/console_backend.h",
                                   "apps/console_echo.c", "apps/console_echo.h", "Makefile",
                                   "bios/record_disk.c", "bios/record_disk.h",
+                                  "bios/m3_bios.c", "bios/m3_bios.h",
                                   "build/disks/disk_geometry.h")]
     sources.extend(patch for _, patch, _, _ in CIRCLE_PATCHES)
     h = hashlib.sha256((CIRCLE + compiler()).encode())
     for src in sources:
         h.update(src.read_bytes())
-    return "p05-" + h.hexdigest()[:12]
+    return "p06-" + h.hexdigest()[:12]
 
 def validate(root):
     for name, checksum in FIRMWARE.items():
@@ -117,7 +119,7 @@ def run(task, *args):
         unpack("circle")
         for name, patch, original, expected in CIRCLE_PATCHES:
             apply_circle_patch(CIRCLE_LIB / name, patch, original, expected)
-        profile = f"{compiler()}\nRASPPI=3 AARCH=32 NO_PHYSICAL_COUNTER NO_SDHOST\n"
+        profile = f"{compiler()}\nRASPPI=3 AARCH=32 NO_PHYSICAL_COUNTER NO_SDHOST KERNEL_MAX_SIZE=0x01400000\n"
         stamp = Path("build/toolchain-profile")
         if not stamp.exists() or stamp.read_text() != profile:
             for base in (PI, CIRCLE_LIB, *(CIRCLE_LIB / n for n in ("usb", "input", "fs")),
@@ -140,6 +142,9 @@ def run(task, *args):
         for key, value in [("Class","ELF32"), ("Machine","ARM"), ("Entry point address","0x8000")]:
             require(re.search(key+r":\s+"+value+r"\s", header), key)
         require(re.search(r"0x0*8000\s+_start\s", (PI/"kernel8-32.map").read_text()), "_start")
+        sections = output("arm-none-eabi-readelf", "-SW", str(PI / "kernel8-32.elf"))
+        require(re.search(r"\.cpm_tpa\s+NOBITS\s+00400000\s+\S+\s+0*1000000\s", sections),
+                "16 MiB TPA reservation")
         require(build_id().encode() in (PI/IMAGE).read_bytes(), "stale build")
         print("PASS ELF32 ARM _start=0x8000", build_id())
     elif task == "stage":

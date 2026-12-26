@@ -1,4 +1,4 @@
-# Local handoff after phase 05
+# Local handoff after phase 06
 
 The user wants to develop a self-booting CP/M system for Raspberry Pi 3B/3B+ in local Codex on a Mac. The long-term goal is a direct A> prompt, native ARM programs and CP/M-80 compatibility. Use QEMU throughout. GitHub was considered and then dropped in favor of local Git. No remote or credentials are needed.
 
@@ -14,11 +14,12 @@ Circle initializes the Pi 3 in 32-bit mode. Register CDeviceNameService before i
 2. Use `make qemu-interactive` for manual UART input. The portable interface is in bios/console.h. The Pi adapter provides USB keyboard input and mirrors output to UART and HDMI. Circle uses the BCM system timer on hardware and QEMU. The build applies checksum-verified patches to the extracted Circle source for key repeat and USB disconnect handling.
 3. Run `make disks` and `make check-disks` for the generated fixtures and host checks. `tools/disks.py` defines the geometry and generates the native M3 DPB initializer, cpmtools diskdefs and four images under `build/disks`. The card paths are `/CPM.INI` and `/DISKS/*.DSK`. The INI has a `[drives]` section and absolute FAT paths. See docs/compatibility.md for compatibility evidence and the remaining reference-system tests.
 4. Phase 05 added the shared record API in bios/record_disk.h. Host files and the Circle/FatFs adapter share bounds, size and drive-map logic. Circle uses the Pi 3 EMMC controller via `NO_SDHOST` for the normal kernel and the QEMU SD path. Start a clean build when moving from phase 04. Run `make qemu-storage` with mtools to verify the same kernel's storage fingerprints against the host. Physical storage and console checks remain pending.
-5. Phase 06 is next. Connect the numbered CP/M-M3 BIOS services to the console and the mounted `PiStorage::Drives()`, keeping Circle and FatFs types inside the adapter. Use the generated DPB and verify the 16 MiB TPA does not overlap reserved regions. The selected M3 BIOS already supplies zero-based sector numbers with the identity translation table. Exercise numbered dispatch, DMA reads and writes, flush, and error handling, including the phase 06 compatibility criteria.
+5. Phase 06 added CP/M-M3's `bios_*` entry points, the packed `glue_callbios` dispatcher and the generated per-drive DPH/DPB wiring. Circle owns startup and exception vectors. The TPA is `[0x00400000, 0x01400000)`, below Circle's relocated stack and heap reservations. The host test and the separate QEMU BIOS probe read all four fixture markers and verified that only A's scratch record changed.
+6. Phase 07 is next. Integrate the pinned BDOS and CCP and supply the OS entry hook to `cpm_bios_bind` for cold and warm handoff. Use the BIOS symbols, existing packed direct-call decoder, and memory table. Keep private BDOS DMA on the trusted C entry and keep direct application DMA inside the TPA. Verify the actual dispatcher and CCP behavior against the compatibility matrix. Until then, the normal kernel uses the temporary echo loop.
 
 ## Disk and program architecture
 
-Keep FAT32 below a virtual disk interface. Start with four 8 MiB disk images A through D and a proposed 16 MiB transient program area. Use the audited C sources for BIOS integration, BDOS and CCP porting where feasible. Reserve .ARM for native programs and .COM for later Z80 emulation. M3 .com files in the upstream tree may be native M3 binaries. The first operating milestone includes DIR, TYPE, a native hello program, ED, PIP and persistence after sync and cold boot. Extra disks, RAM disk, networking and Z80 guest compatibility follow later.
+Keep FAT32 below the virtual disk interface. The system has four 8 MiB disk images A through D and a 16 MiB transient program area. Use the audited C sources for BDOS and CCP porting. Reserve .ARM for native programs and .COM for later Z80 emulation. M3 .com files in the upstream tree may be native M3 binaries. The first operating milestone includes DIR, TYPE, a native hello program, ED, PIP and persistence after sync and cold boot. Extra disks, RAM disk, networking and Z80 guest compatibility follow later.
 
 ## Compatibility acceptance
 

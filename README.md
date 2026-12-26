@@ -1,6 +1,6 @@
 # CP/M-ARM | Raspberry Pi 3 bring-up
 
-CP/M-ARM is being developed as a native 32-bit ARM port of CP/M for bare-metal Raspberry Pi 3, descended from Digital Research CP/M-68K through CP/M-M3. The current kernel boots Circle in AArch32, mounts FAT32 disk images, reports storage status over UART, and starts a temporary echo console. The BIOS dispatch, BDOS, CCP and native application execution are upcoming phases.
+CP/M-ARM is being developed as a native 32-bit ARM port of CP/M for bare-metal Raspberry Pi 3, descended from Digital Research CP/M-68K through CP/M-M3. The current kernel boots Circle in AArch32, mounts FAT32 disk images, initializes the numbered CP/M-M3 BIOS, and starts a temporary echo console. The BIOS exposes a reserved 16 MiB TPA. BDOS, CCP and native application execution are upcoming phases. [BIOS and memory map](docs/compatibility.md#bios-interface)
 
 ## Rebuild and run
 

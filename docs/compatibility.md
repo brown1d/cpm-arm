@@ -47,17 +47,25 @@ Compare widths, error codes, FCB field effects and data, not simply success bann
 
 CP/M-80 2.2 exposes a jump table, CP/M-68K invokes its BIOS through TRAP #3 internally (applications use BDOS 50), and CP/M-M3 dispatches numbered BIOS functions through BDOS 50 and its C BIOS interface. Preserve the common function semantics and numbering:
 
-| Index | Service |
-|---:|---|
-| 0, 1 | BOOT, WBOOT |
-| 2, 3, 4 | CONST, CONIN, CONOUT |
-| 5, 6, 7 | LIST, PUNCH, READER |
-| 8, 9 | HOME, SELDSK |
-| 10, 11, 12 | SETTRK, SETSEC, SETDMA |
-| 13, 14 | READ, WRITE |
-| 15, 16 | LISTST, SECTRAN |
+| Index | CP/M-M3 entry point | Pi implementation and results |
+|---:|---|---|
+| 0 | `bios_cboot` | Flush mounted images, clear directory and allocation state, select A, reset the transfer state and IOBYTE, and call the cold entry hook when installed. |
+| 1 | `bios_wboot` | Flush mounted images, retain an available drive and the IOBYTE, reset track, sector and DMA, and call the warm entry hook when installed. |
+| 2, 3, 4 | `bios_const`, `bios_conin`, `bios_conout` | Poll for input (0 or 0xFF), return one blocking input byte, or write the low byte of P1. The console uses USB keyboard/UART and HDMI/UART. |
+| 5, 6, 7 | `bios_list`, `bios_punch`, `bios_reader` | Peripheral devices are unavailable. Direct LIST and PUNCH report 1. READER reports 0x1A. |
+| 8 | `bios_home` | Set the track to zero. |
+| 9 | `bios_seldsk` | P1 is the zero-based drive and P2 the BDOS logged flag. Return the available drive's DPH or zero and invalidate selection on failure. The image remains open across logins. |
+| 10, 11, 12 | `bios_settrk`, `bios_setsec`, `bios_setdma` | Set the track, sector or DMA address from P1. Direct SETDMA accepts a complete 128-byte span inside the TPA. The trusted C entry accepts BDOS buffers outside the TPA, including the DPH directory buffer. |
+| 13, 14 | `bios_read`, `bios_write` | Transfer one 128-byte record through DMA. Return 0 on success or 1 on failure. WRITE type 1 flushes the directory write before returning. Types 0 and 2 are normal and unallocated writes, respectively. Failed reads leave DMA unchanged. |
+| 15, 16 | `bios_listst`, `bios_sectran` | LISTST returns 0. For SECTRAN, P1 is a zero-based logical sector and P2 is zero for identity or an address of an aligned 128-word table in the TPA. Invalid input returns 0xFFFF. |
+| 17 | Reserved | Set DMA segment is a CP/M-86 service. |
+| 18 | `bios_getmrt` | Return the packed one-region memory table for the TPA. |
+| 19, 20 | `bios_getiobyte`, `bios_setiobyte` | Read or store the low eight bits of the IOBYTE. The Pi console stays on its configured devices. |
+| 21 | `bios_flush` | Sync all available images. Return 0 on success or 1 if any sync fails. The direct dispatcher returns this status so callers can observe a flush failure. |
+| 22 | `bios_setexc` | Return zero. Circle owns the ARM exception vectors. |
+| 255 | `bios_getbios` | Return the Pi BIOS descriptor with tag `CPI3` and version 1. |
 
-Character devices that are unavailable must be identified and handled according to the documented system contract. Audit later 68K/M3 BIOS extensions separately. In particular, do not silently interpret a 68K pointer or multi-byte number as a little-endian ARM value.
+Functions 0–16 retain the classic CP/M-80 and CP/M-68K numbering. Functions 18–22 and 255 use the numbers in the pinned CP/M-M3 header. The phase 06 kernel uses the cold BIOS setup and then runs the echo console. Phase 07 supplies the real BDOS and CCP boot hooks.
 
 For direct BIOS access on 68K and ARM, BDOS 50 receives a pointer to the packed BIOS parameter block (BPB):
 
@@ -68,6 +76,24 @@ For direct BIOS access on 68K and ARM, BDOS 50 receives a pointer to the packed 
 | 6 | 4 | P2 |
 
 The BPB is 10 bytes, in the respective CPU's native byte order, and must be decoded without assuming its longwords are naturally aligned. BIOS-level tests are distinct from testing the underlying console and disk adapters.
+
+### Phase 06 memory map
+
+These addresses are for the Pi 3 AArch32 build. Ranges are half-open. The linker-map symbols are in `platform/pi3/kernel8-32.map` after a build.
+
+| Region | Start | End |
+|---|---:|---:|
+| Circle kernel, including initialized data and BSS | `0x00008000` (`_start`) | `_end` below `0x00400000` |
+| CP/M TPA, 16 MiB | `0x00400000` (`__cpm_tpa_start`) | `0x01400000` (`__cpm_tpa_end`) |
+| Circle kernel reservation and stack boundary | `0x01400000` | `0x01408000` (`MEM_KERNEL_END`) |
+| Circle main and exception stack reservations | `0x01408000` | `0x014e8000` |
+| Circle first-level page table | `0x014e8000` | `0x014ec000` |
+| Circle coherent memory and reserved DMA buffers | `0x01600000` | `0x01700000` |
+| Circle heap, including dynamically allocated device buffers | `0x01700000` | ARM RAM end minus 4 MiB |
+
+The supplemental linker script reserves the TPA as a NOBITS section and rejects kernel overlap. The Circle reservation is passed to both assembly and C/C++ so the stacks, coherent area and heap start above it. The Pi adapter checks the linker range against Circle's reservation and checks the firmware-provided framebuffer range at startup. Framebuffer addresses depend on firmware and display configuration.
+
+The numbered BIOS tests passed on the host and through the packed BPB in a disposable Pi 3 QEMU probe. They read the directory markers on A–D, rejected invalid drives and out-of-range tracks and sectors, and verified that only the scratch record on A changed after a write and warm boot. The QEMU probe transcript is `build/bios-qemu-uart.log`. The phase 08 historical reference and native application comparisons remain pending.
 
 ## Assembly example 1 — HELLO
 
