@@ -1,0 +1,10 @@
+/build/
+/deps/
+/vendor/cpm-m3.tgz
+/platform/pi3/build_id.h
+/platform/pi3/*.o
+/platform/pi3/*.d
+/platform/pi3/kernel8-32.*
+__pycache__/
+
+/.codex/

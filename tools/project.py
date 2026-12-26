@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+from pathlib import Path
+import hashlib, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request
+
+PI = Path("platform/pi3")
+BOOT = Path("build/boot")
+IMAGE = "kernel8-32.img"
+CIRCLE = "20bc3101116de089a9a6deb6d5d909725cbf26be"
+M3 = "88d3425f9fca587e1741565b0a7aac04a0db22e8"
+FW = "0641c5bf25d185d5bf25d8dcafd1da6dc8fdbf68"
+ARCHIVES = {
+    "circle": (CIRCLE, "f62c543d60a04b5a759ebf1e68e763026afafa944c112a2fb93f071e832204bb"),
+    "cpm-m3": (M3, "b1b9ed05937d7e45fcff4ead029e6b6ee2fd683274612a344699e7520caf54d7"),
+}
+FIRMWARE = {
+    "LICENCE.broadcom": "c7283ff51f863d93a275c66e3b4cb08021a5dd4d8c1e7acc47d872fbe52d3d6b",
+    "bootcode.bin": "4948532b1c5b60935388301715154ad8d3ed394727568d830ea883468a3f5ef9",
+    "fixup.dat": "bf23063135feaba121b2a8340cc1d25425d921551c8cb3446efd21f3aa50f396",
+    "start.elf": "14d54df30f437e2120dd99f81ae0427ad033a7ed258e20b366a5ffcff5633e35",
+}
+
+def digest(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+def require(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+def unpack(name):
+    revision, expected = ARCHIVES[name]
+    archive = Path("vendor", name + ".tgz")
+    if name == "cpm-m3" and not archive.exists():
+        url = "https://codeload.github.com/johnsonjh/cpm-m3/tar.gz/" + M3
+        with urllib.request.urlopen(url, timeout=60) as response:
+            data = response.read()
+        require(hashlib.sha256(data).hexdigest() == expected, "M3 checksum mismatch")
+        archive.write_bytes(data)
+    require(digest(archive) == expected, f"bad archive {name}")
+    dest = Path("deps", name)
+    dest.parent.mkdir(exist_ok=True)
+    stamp = dest / ".revision"
+    if dest.exists():
+        require(stamp.is_file() and stamp.read_text() == revision, f"stale {dest}, move it aside")
+        return
+    with tempfile.TemporaryDirectory(dir="deps") as tmp:
+        with tarfile.open(archive) as tar:
+            tar.extractall(tmp, filter="data")
+        Path(tmp, name + "-" + revision).rename(dest)
+    stamp.write_text(revision)
+
+def output(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+def compiler():
+    v = output("arm-none-eabi-gcc", "-dumpfullversion")
+    require(v == "14.2.1", "expected arm-none-eabi-gcc 14.2.1, got " + v)
+    return v
+
+def build_id():
+    sources = [PI / n for n in ("main.cpp", "Makefile")] + [Path("Makefile")]
+    h = hashlib.sha256((CIRCLE + compiler()).encode())
+    for src in sources:
+        h.update(src.read_bytes())
+    return "p02-" + h.hexdigest()[:12]
+
+def validate(root):
+    for name, checksum in FIRMWARE.items():
+        require(digest(root / name) == checksum, f"bad firmware {name}")
+    require((root / "config.txt").read_bytes() == (PI / "config.txt").read_bytes(),
+            "config differs from Pi target")
+    lines = (root / "config.txt").read_text().splitlines()
+    for key, value in [("kernel", IMAGE), ("arm_64bit", "0"), ("enable_uart", "1")]:
+        require([x for x in lines if x.startswith(key+"=")] == [key+"="+value], key)
+    require((root / IMAGE).stat().st_size > 0 and digest(root / IMAGE) == digest(PI / IMAGE),
+            "kernel image mismatch")
+
+def run(task):
+    if task == "doctor":
+        print("Circle", CIRCLE, "\nCP/M-M3 (audit only)", M3, "\nFirmware", FW)
+        for tool in ("arm-none-eabi-gcc", "arm-none-eabi-g++", "arm-none-eabi-ld",
+                     "arm-none-eabi-readelf", "aarch64-linux-gnu-as",
+                     "aarch64-linux-gnu-objcopy", "qemu-system-aarch64"):
+            print(output(tool, "--version").splitlines()[0])
+        compiler()
+        require(re.search(r"^raspi3b\s", output("qemu-system-aarch64","-machine","help"), re.M),
+                "missing raspi3b")
+    elif task == "prepare":
+        unpack("circle")
+        header = PI / "build_id.h"
+        value = '#define BUILD_ID "' + build_id() + '"\n'
+        if not header.exists() or header.read_text() != value:
+            header.write_text(value)
+    elif task == "audit":
+        unpack("cpm-m3")
+        for line in Path("docs/audit-files.txt").read_text().splitlines():
+            require(Path("deps/cpm-m3/CPM-M3/target", line).is_file(), line)
+        print("PASS CP/M-M3 source inventory", M3)
+    elif task == "inspect":
+        header = output("arm-none-eabi-readelf", "-h", str(PI / "kernel8-32.elf"))
+        for key, value in [("Class","ELF32"), ("Machine","ARM"), ("Entry point address","0x8000")]:
+            require(re.search(key+r":\s+"+value+r"\s", header), key)
+        require(re.search(r"0x0*8000\s+_start\s", (PI/"kernel8-32.map").read_text()), "_start")
+        require(build_id().encode() in (PI/IMAGE).read_bytes(), "stale build")
+        print("PASS ELF32 ARM _start=0x8000", build_id())
+    elif task == "stage":
+        BOOT.mkdir(parents=True, exist_ok=True)
+        for name in FIRMWARE:
+            shutil.copyfile(Path("vendor/firmware", name), BOOT/name)
+        for name in ("config.txt", IMAGE):
+            shutil.copyfile(PI/name, BOOT/name)
+        validate(BOOT)
+        print("PASS", BOOT, digest(BOOT/IMAGE))
+    elif task == "check":
+        validate(BOOT)
+    else:
+        raise ValueError(task)
+
+if __name__ == "__main__":
+    try:
+        run(sys.argv[1])
+    except (OSError, ValueError) as e:
+        sys.exit(str(e))

@@ -1,0 +1,5 @@
+CP/M-ARM build=p02-05998287bf74 AArch32
+logger: Circle 51.1.1 started on Raspberry Pi 3 Model B 1GB
+Board=Raspberry Pi 3 Model B RAM=1024 MiB ARM=960 MiB
+READY
+
