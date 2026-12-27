@@ -39,3 +39,10 @@
 +                case 8: bdos(PRINT_STRING,lderr8); break;
  	     default  : bdos(PRINT_STRING,lderror);
  	   }
+@@ -1384,4 +1393,6 @@
+ 	REG UWORD i,flag,cmdno;
+ 
++	extern int cpm_monitor_command(const char *);
++	if (cpm_monitor_command((const char *)cmd)) return;
+ 	cmdno = decode( cmd );
+ 	switch( cmdno )

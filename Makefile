@@ -7,9 +7,9 @@ endif
 # Use the Pi 3 system timer on hardware and under QEMU.
 # Circle consumes the kernel reservation in both startup.S and its C++ memory
 # code. The linker independently limits the actual image to below the TPA.
-TARGET_FLAGS = RASPPI=3 AARCH=32 OPTIMIZE="-O2 -DKERNEL_MAX_SIZE=0x01400000" \
+TARGET_FLAGS = RASPPI=3 AARCH=32 OPTIMIZE="-O2 -DKERNEL_MAX_SIZE=0x01400000 -DCPM_RESIDENT_MONITOR" \
                EXTRAINCLUDE="-DNO_PHYSICAL_COUNTER -DNO_SDHOST -DDEFAULT_KEYMAP='\"US\"' -I$(CURDIR)/platform/pi3/libc"
-CIRCLE_LIB_DIRS = deps/circle/lib deps/circle/lib/usb deps/circle/lib/input deps/circle/lib/fs \
+CIRCLE_LIB_DIRS = deps/circle/lib deps/circle/lib/usb deps/circle/lib/input deps/circle/lib/fs deps/circle/lib/net deps/circle/lib/sched \
                   deps/circle/addon/SDCard deps/circle/addon/fatfs
 
 ifeq ($(shell uname -s),Darwin)
@@ -116,8 +116,8 @@ build/test-console: tests/test_console.c bios/console_core.c bios/console.h bios
 	$(CC) -std=c99 -Wall -Wextra -Werror tests/test_console.c bios/console_core.c apps/console_echo.c -o $@
 build/test-record-disk: tests/test_record_disk.c bios/record_disk.c bios/terminal_config.c bios/terminal.h bios/record_disk.h tools/host_disk.c tools/host_disk.h build/disks/disk_geometry.h
 	$(CC) -std=c99 -Wall -Wextra -Werror -Ibuild/disks tests/test_record_disk.c bios/record_disk.c bios/terminal_config.c tools/host_disk.c -o $@
-build/test-m3-bios: tests/test_m3_bios.c tests/bios_probe.c tests/bios_probe.h bios/m3_bios.c bios/m3_bios.h bios/console_core.c bios/console.h bios/console_backend.h bios/record_disk.c bios/terminal_config.c bios/terminal.h bios/record_disk.h tools/host_disk.c tools/host_disk.h build/disks/disk_geometry.h
-	$(CC) -std=c11 -Wall -Wextra -Werror -Ibuild/disks tests/test_m3_bios.c tests/bios_probe.c bios/m3_bios.c bios/console_core.c bios/record_disk.c bios/terminal_config.c tools/host_disk.c -o $@
+build/test-m3-bios: tests/test_m3_bios.c tests/bios_probe.c tests/bios_probe.h cpm/clock.c bios/m3_bios.c bios/m3_bios.h bios/console_core.c bios/console.h bios/console_backend.h bios/record_disk.c bios/terminal_config.c bios/terminal.h bios/record_disk.h tools/host_disk.c tools/host_disk.h build/disks/disk_geometry.h
+	$(CC) -std=c11 -Wall -Wextra -Werror -Ibuild/disks tests/test_m3_bios.c tests/bios_probe.c cpm/clock.c bios/m3_bios.c bios/console_core.c bios/record_disk.c bios/terminal_config.c tools/host_disk.c -o $@
 KEYBOARD_SOURCES = deps/circle/lib/input/keyboardbehaviour.cpp \
                    deps/circle/lib/usb/usbhiddevice.cpp deps/circle/lib/usb/usbkeyboard.cpp
 KEYBOARD_PATCHES = vendor/circle-keyboard-repeat.patch vendor/circle-hid-report-failure.patch \
@@ -364,3 +364,26 @@ check-basic: basic
 	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/basic.py
 qemu-basic: bootdir build/entry.bin disks basic
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_basic.py
+
+.PHONY: qemu-monitor
+qemu-monitor: bootdir build/entry.bin disks
+	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_monitor.py
+
+build/monitor/spin.o build/monitor/thumbspin.o: tests/monitor_spin.S apps/arm/header.inc cpm/arm_abi.h
+	mkdir -p $(@D)
+	arm-none-eabi-gcc -mcpu=cortex-a53 $(if $(filter %/thumbspin.o,$@),-DCPM_APP_THUMB) -c $< -o $@
+build/monitor/%.ARM: build/monitor/%.o apps/arm/image.ld
+	arm-none-eabi-ld --no-warn-rwx-segments -T apps/arm/image.ld $< -o $@.elf
+	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
+build/monitor/netprobe.o: tests/net_probe.c $(wildcard sdk/include/*.h)
+	mkdir -p $(@D)
+	arm-none-eabi-gcc $(SDK_FLAGS) -c $< -o $@
+build/monitor/netprobe.ARM: build/sdk/HEAD.O build/sdk/CRT0.O build/monitor/netprobe.o build/sdk/CLIB.A sdk/cpm.ld
+	arm-none-eabi-ld --gc-sections --no-warn-rwx-segments -T sdk/cpm.ld $(filter-out sdk/cpm.ld,$^) -o $@.elf
+	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
+
+qemu-monitor: build/monitor/spin.ARM build/monitor/thumbspin.ARM build/monitor/netprobe.ARM
+
+.PHONY: qemu-network
+qemu-network: bootdir build/entry.bin disks build/monitor/netprobe.ARM
+	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_network.py

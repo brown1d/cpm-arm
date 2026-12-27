@@ -1,6 +1,6 @@
 # CP/M-ARM | Feature roadmap
 
-This is a separate implementation track alongside the numbered [base system plan](plan.md) and [native development tools roadmap](native-tools-plan.md). Feature identifiers remain stable; they do not renumber phases 01–18. FEAT-01 is implemented and verified on the host and in QEMU. Its physical Pi acceptance is pending. FEAT-02 and FEAT-03 are planned.
+This is a separate implementation track alongside the numbered [base system plan](plan.md) and [native development tools roadmap](native-tools-plan.md). Feature identifiers remain stable; they do not renumber phases 01–18. FEAT-01 is implemented and verified on the host and in QEMU. Its physical Pi acceptance is pending. FEAT-02 and FEAT-03 provide the resident monitor and runtime USB/SD image mappings. FEAT-04 implements the Ethernet and clock paths. See the [operator guide](monitor.md) and recorded acceptance results for current coverage.
 
 Keep the Raspberry Pi 3B/3B+ AArch32 bare-metal target, GCC 16.2.0, Digital Research-derived CCP/BDOS, existing ARM application ABI, and QEMU regressions. Keep Circle and FatFs behind the portable C BIOS boundary. Implement and record each feature independently; do not require completion of the native toolchain to start these features.
 
@@ -54,6 +54,8 @@ A>TERM VT102
 
 ## FEAT-02 — Resident break monitor
 
+[Monitor commands and supported break paths](monitor.md)
+
 **Goal:** Enter a resident system monitor while CP/M is running, using a configurable break interrupt or an explicit CP/M call, to inspect the machine and manage virtual disk media without rebooting the Pi.
 
 ### Design and scope
@@ -66,7 +68,7 @@ A>TERM VT102
 - Support explicit continue or abort to CCP/warm boot. Continue must restore the interrupted application's context and console state, with no TPA overwrite. Do not recursively run CCP or launch a transient on top of the suspended one. A failed sync, unsafe context or media change must prevent an unsafe resume.
 - Provide disk-image listing, attach/swap/detach and sync operations using the shared record API; begin with existing SD-hosted images, then add USB volumes in FEAT-03. A: stays pinned to the system SD image initially. Media inspection is safe while stopped; mount-changing commands require a quiescent CCP boundary or explicit abandonment of the transient. Flush and close affected media, invalidate both BIOS and BDOS login/allocation/directory state, reset DMA/selection as needed and start a fresh CCP session before accepting new I/O. An interrupted application's stale FCB must never be allowed to write to a replacement disk. Never imply that a raw flush closes files still open in an application.
 
-Proposed operator interface (command syntax subject to implementation review):
+Operator interface:
 
 ```text
 A>MON
@@ -83,25 +85,11 @@ A>
 
 ### Auxiliary transport routing
 
-Expose a single auxiliary route shared by CP/M READER/PUNCH and the Kermit
-raw byte interface. The monitor shows the current route and status, and
-can select `OFF`, the dedicated `UART`, or a connected raw TCP stream when a
-network backend is available. Proposed commands are `AUX STATUS`,
-`AUX UART`, `AUX OFF` and `AUX TCP CONNECT <host> <port>`. The PL011 can be
-selected only when reserved for transfers. The TCP stream is independent
-of the HDMI/USB and serial CCP console. It carries the bytes as-is, including
-NUL, Ctrl-Z and bytes with bit 7 set. It does not negotiate Telnet.
-
-Apply route changes at a quiescent CCP boundary or after explicitly
-aborting the transient and retiring its transport. Reject changes while
-a PIP transfer or Kermit session owns the route. A failed TCP connect
-leaves the previous route available. Surface disconnected, would-block,
-timeout and I/O errors through the raw interface. Map end-of-stream to
-the legacy reader's EOF convention while retaining status for diagnostics.
-Require explicit endpoint selection. Establish bounded connect and I/O
-behavior, discard data queued for the retired endpoint, and keep prompts
-and diagnostics on the operator's console. Network and socket implementation
-are follow-on work.
+Use the standard CP/M BIOS and BDOS auxiliary calls for READER/PUNCH
+and Kermit across all devices. The monitor selects the shared auxiliary
+route and reports its health. FEAT-04 specifies `CPM.INI` and monitor
+configuration, background connect and reconnect, disconnected data
+handling and virtual CTS/RTS. [Network and auxiliary transport specification](network-plan.md#readerpunch-over-tcp)
 
 ### Acceptance
 
@@ -128,14 +116,14 @@ Proposed monitor workflow:
 
 ```text
 MON> VOLUMES
-MON> IMAGES USB1:
-MON> ATTACH C: USB1:/DISKS/USER.DSK
+MON> IMAGES USB:/
+MON> ATTACH C: USB:/DISKS/USER.DSK
 MON> BOOT
 A>C:
 C>DIR
 C>SYNC
 C>MON
-MON> EJECT USB1:
+MON> EJECT USB:
 MON> BOOT
 A>
 ```
@@ -147,6 +135,14 @@ A>
 - On a physical Pi, boot with no USB storage attached, insert a FAT32 stick containing a known CP/M image, discover it and attach it to B/C/D. Use DIR and TYPE, create a file with ED, copy it using PIP, close and sync it, and eject the stick. On the Mac, use cpmtools to verify the exact logical records; reinsert and attach again without a Pi reboot.
 - Repeat with a second stick and USB keyboard in use, a read-only image, wrong-sized image, unexpected removal during an operation and reconnection with different contents. Confirm no hang, stale writes or damage to unaffected disks. Use disposable copies for surprise-removal tests.
 
+## FEAT-04 — Network, clock and auxiliary TCP transport
+
+Configure Ethernet or supported Wi-Fi, IPv4, DNS and optional NTP in
+`CPM.INI`. Start networking in the background after local boot. Provide
+standard CP/M Plus TIME semantics, and add monitor status, configuration
+and save commands. The Pi can connect an outbound TCP stream for CP/M
+auxiliary I/O. [Full specification and acceptance gates](network-plan.md)
+
 ## Sequencing and release gates
 
 | Feature | Dependencies | Initial deliverable |
@@ -154,6 +150,7 @@ A>
 | FEAT-01 | Existing BIOS console and native loader | Terminal model, Pi renderer, four modes, independent boot geometry, TERM utility |
 | FEAT-02 | Existing native loader, console, disk API | Resident context/safe-point mechanism, MON utility, SD image swaps |
 | FEAT-03 | Existing storage API; FEAT-02 for integrated operator workflow | Multiple FAT32 volumes, runtime discovery, image attach/eject |
+| FEAT-04 | Existing BIOS, storage and AUX services, with FEAT-02 for monitor controls | Background Ethernet and optional Wi-Fi, CP/M time, outbound AUX TCP |
 
 FEAT-01 and the storage primitives for FEAT-03 can proceed independently. Coordinate FEAT-02 interrupt/context work with phase 16 before implementing either debugger hook. Test FEAT-03 end-to-end with FEAT-02. These features do not change or block the already defined phases 11–18 or historical reference comparisons.
 

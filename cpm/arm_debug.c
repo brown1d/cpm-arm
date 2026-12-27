@@ -75,6 +75,8 @@ static bool set_stop(uint32_t address, bool state)
     return true;
 }
 
+int cpm_debug_is_active(void) { return active; }
+
 void cpm_debug_reset(void)
 {
     if (!active) return;

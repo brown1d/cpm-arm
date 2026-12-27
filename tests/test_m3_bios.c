@@ -3,6 +3,7 @@
 #include "../bios/m3_bios.h"
 #include "../bios/console_backend.h"
 #include "../cpm/aux_abi.h"
+#include "../cpm/clock.h"
 #include "../tools/host_disk.h"
 
 #include <assert.h>
@@ -47,9 +48,39 @@ static int aux_output(void *context, uint8_t byte)
     return 0;
 }
 
+static uint32_t fake_time;
+static uint32_t read_time(void) { return fake_time; }
+static int set_time(uint32_t value) { fake_time = value; return 1; }
+
+static void clock_checks(void)
+{
+    uint8_t date[4];
+    cpm_clock_bind(read_time, set_time);
+    assert(!cpm_clock_get(date) && !date[0] && !date[1]);
+    const uint8_t manual[4] = {1, 0, 0x23, 0x59};
+    assert(!cpm_clock_set(manual));
+    fake_time += 61;
+    assert(cpm_clock_get(date) == 1 && date[0] == 2 && !date[2] && !date[3]);
+    const uint8_t invalid[4] = {1, 0, 0x2a, 0};
+    assert(cpm_clock_set(invalid) == 255 && cpm_clock_state() == 1);
+    const uint8_t challenge[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    uint8_t reply[48] = {0x24, 1, [24] = 1, 2, 3, 4, 5, 6, 7, 8,
+                        [40] = 0xeb, 0x1f, 0x4, 0x0};
+    uint32_t received = cpm_clock_ntp_reply(reply, sizeof reply, challenge);
+    assert(received == 1735689600u && cpm_clock_sync(received));
+    assert(cpm_clock_state() == 2 && cpm_clock_last_sync() == received);
+    assert(!cpm_clock_ntp_reply(reply, sizeof reply - 1, challenge));
+    reply[31] ^= 1;
+    assert(!cpm_clock_ntp_reply(reply, sizeof reply, challenge));
+    reply[31] ^= 1;
+    reply[0] |= 0xc0;
+    assert(!cpm_clock_ntp_reply(reply, sizeof reply, challenge));
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
+    clock_checks();
     cpm_disk_set disks = {0};
     cpm_host_files files;
     assert(cpm_host_mount(&disks, &files, argv[1], 0) == CPM_DISK_OK);
@@ -73,7 +104,12 @@ int main(int argc, char **argv)
     int wire = 0x91;
     cpm_bios_bind_aux(aux_input, aux_output, &wire);
     assert(cpm_bios_call(CPM_AUX_IO, CPM_AUX_INFO, 0) == CPM_AUX_UART);
+    assert(cpm_bios_call(CPM_PLUS_BIOS + CPM_PLUS_AUXIST, 0, 0) == 0xff);
+    assert(cpm_bios_call(CPM_PLUS_BIOS + CPM_PLUS_AUXIST, 0, 0) == 0xff);
     assert(cpm_bios_call(CPM_AUX_IO, CPM_AUX_POLL, 0) == 0x91);
+    assert(cpm_bios_call(CPM_PLUS_BIOS + CPM_PLUS_AUXIST, 0, 0) == 0);
+    assert(cpm_bios_call(CPM_PLUS_BIOS + CPM_PLUS_AUXOST, 0, 0) == 0xff);
+    assert(cpm_bios_call(26, 0, 0) == 0);
     assert(cpm_bios_call(CPM_AUX_IO, CPM_AUX_POLL, 0) == CPM_AUX_EMPTY);
     assert(cpm_bios_call(CPM_AUX_IO, CPM_AUX_WRITE, 256) == CPM_AUX_ERROR);
     bios_punch(0x80);

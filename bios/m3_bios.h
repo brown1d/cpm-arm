@@ -8,6 +8,9 @@
 extern "C" {
 #endif
 
+int cpm_bios_in_tpa(uintptr_t address, size_t bytes);
+void cpm_bios_bind_aux_ready(int (*ready)(void *));
+void cpm_bios_aux_endpoint(unsigned endpoint);
 void cpm_bios_bind_aux(int (*poll)(void *), int (*write)(void *, uint8_t), void *context);
 
 /* AArch32 ABI of the pinned CP/M-M3 bios.h and cpm.h. Native pointers below

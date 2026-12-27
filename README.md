@@ -76,7 +76,7 @@ The local kit also includes SIZEARM, RELOC, a resident DDT debugger, the CLIB C 
 
 The local terminal defaults to VT102 at 80×25. Run `TERM` at the CCP to show the mode and grid, or use `TERM VT52`, `TERM VT320` or `TERM ADM3A` to switch personalities. Put the boot geometry and initial mode in the optional `[console]` section of `CPM.INI`. [Configuration, protocol coverage and tests](docs/terminal.md)
 
-The resident break monitor and hot-pluggable USB disk images are planned separately. [Feature roadmap](docs/feature-plan.md)
+Enter `MON` for the resident monitor. It handles USB disk images, network configuration and auxiliary routing. [Monitor and USB commands](docs/monitor.md) · [Network configuration](docs/network-plan.md). [Feature roadmap](docs/feature-plan.md)
 
 ## Add-ons
 

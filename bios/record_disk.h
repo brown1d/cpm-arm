@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-enum { CPM_DRIVE_COUNT = CPM_ARM_DRIVE_COUNT, CPM_DISK_PATH_MAX = 96, CPM_INI_MAX = 1024 };
+enum { CPM_DRIVE_COUNT = CPM_ARM_DRIVE_COUNT, CPM_DISK_PATH_MAX = 96, CPM_INI_MAX = 4096 };
 
 typedef enum {
     CPM_DISK_OK = 0,

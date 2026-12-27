@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "m3_bios.h"
+#include "../cpm/clock.h"
+#include "../cpm/monitor_abi.h"
 #include "console.h"
 #include "console_backend.h"
 #include "../cpm/terminal_abi.h"
@@ -33,12 +35,34 @@ static void *dma;
 static int (*aux_poll)(void *);
 static int (*aux_write)(void *, uint8_t);
 static void *aux_context;
+static unsigned aux_endpoint;
+static int (*aux_output_ready)(void *);
+static int aux_pending = -1;
 
 void cpm_bios_bind_aux(int (*poll)(void *), int (*write)(void *, uint8_t), void *context)
 {
     aux_poll = poll;
     aux_write = write;
     aux_context = context;
+    aux_endpoint = poll && write ? CPM_AUX_UART : CPM_AUX_UNAVAILABLE;
+}
+
+void cpm_bios_aux_endpoint(unsigned endpoint)
+{
+    aux_endpoint = endpoint;
+    aux_pending = -1;
+}
+
+void cpm_bios_bind_aux_ready(int (*ready)(void *)) { aux_output_ready = ready; }
+
+static int next_aux_byte(void)
+{
+    if (aux_pending >= 0) {
+        int byte = aux_pending;
+        aux_pending = -1;
+        return byte;
+    }
+    return aux_poll ? aux_poll(aux_context) : -1;
 }
 
 void cpm_bios_bind(cpm_disk_set *set, void *tpa, unsigned long length, void (*enter)(int))
@@ -104,7 +128,7 @@ uint8_t bios_reader(void)
 {
     if (!aux_poll) return 0x1a;
     int result;
-    do result = aux_poll(aux_context); while (result == CPM_AUX_EMPTY);
+    do result = next_aux_byte(); while (result == CPM_AUX_EMPTY);
     return result >= 0 && result < 256 ? result : 0x1a;
 }
 void bios_home(void) { track = 0; }
@@ -152,7 +176,7 @@ void bios_setiobyte(uint16_t value) { iobyte = value & 0xff; }
 void *bios_setexc(uint16_t vector, void *handler) { (void)vector; (void)handler; return NULL; }
 bios_descriptor_t *bios_getbios(void) { return &descriptor; }
 
-static int in_tpa(uintptr_t address, size_t bytes)
+int cpm_bios_in_tpa(uintptr_t address, size_t bytes)
 {
     uintptr_t start = (uintptr_t)memory.regions[0].base;
     unsigned long length = memory.regions[0].length;
@@ -176,13 +200,13 @@ uintptr_t cpm_bios_call(unsigned function, uintptr_t p1, uintptr_t p2)
     case M3_SETTRK: bios_settrk(p1 <= UINT16_MAX ? (uint16_t)p1 : UINT16_MAX); return 0;
     case M3_SETSEC: bios_setsec(p1 <= UINT16_MAX ? (uint16_t)p1 : UINT16_MAX); return 0;
     case M3_SETDMA:
-        bios_setdma(in_tpa(p1, CPM_DISK_RECORD_BYTES) ? (void *)p1 : NULL);
+        bios_setdma(cpm_bios_in_tpa(p1, CPM_DISK_RECORD_BYTES) ? (void *)p1 : NULL);
         return dma ? 0 : 1;
     case M3_READ: return bios_read();
     case M3_WRITE: return p1 <= 2 ? bios_write((uint16_t)p1) : 1;
     case M3_LISTST: return bios_listst();
     case M3_SECTRAN:
-        if (p1 >= CPM_DISK_SPT || (p2 && ((p2 & 1) || !in_tpa(p2, CPM_DISK_SPT * 2u))))
+        if (p1 >= CPM_DISK_SPT || (p2 && ((p2 & 1) || !cpm_bios_in_tpa(p2, CPM_DISK_SPT * 2u))))
             return UINT16_MAX;
         return bios_sectran((uint16_t)p1, (uint16_t *)p2);
     case M3_GETMRT: return (uintptr_t)bios_getmrt();
@@ -196,13 +220,25 @@ uintptr_t cpm_bios_call(unsigned function, uintptr_t p1, uintptr_t p2)
         return disks->read_only_mask & (1u << p1) ?
                CPM_ARM_DRIVE_READ_ONLY : CPM_ARM_DRIVE_WRITABLE;
     case CPM_TERM_INFO: case CPM_TERM_SET: case CPM_TERM_CELL: case CPM_TERM_CURSOR:
-    case CPM_TERM_RAW: case CPM_TERM_POLL: case CPM_TERM_CLOCK:
+    case CPM_TERM_RAW: case CPM_TERM_POLL: case CPM_TERM_CLOCK: case CPM_MONITOR_IO:
         return cpm_console_control(function, p1, p2);
+    case 26: return p2 ? UINT32_MAX : cpm_clock_bios(p1); /* CP/M Plus TIME */
+    case CPM_PLUS_BIOS + CPM_PLUS_AUXIST:
+        if (p1 || p2) return CPM_AUX_ERROR;
+        if (aux_pending < 0 && aux_poll) {
+            int byte = aux_poll(aux_context);
+            if (byte >= 0 && byte < 256) aux_pending = byte;
+        }
+        return aux_pending >= 0 ? 0xff : 0;
+    case CPM_PLUS_BIOS + CPM_PLUS_AUXOST:
+        if (p1 || p2) return CPM_AUX_ERROR;
+        return aux_output_ready ? (aux_output_ready(aux_context) ? 0xff : 0) :
+                                  (aux_endpoint == CPM_AUX_UART ? 0xff : 0);
     case CPM_AUX_IO:
         if (p1 == CPM_AUX_INFO && !p2)
-            return aux_poll && aux_write ? CPM_AUX_UART : CPM_AUX_UNAVAILABLE;
+            return aux_endpoint;
         if (p1 == CPM_AUX_POLL && !p2 && aux_poll)
-            return (uint32_t)aux_poll(aux_context);
+            return (uint32_t)next_aux_byte();
         if (p1 == CPM_AUX_WRITE && p2 <= UINT8_MAX && aux_write)
             return (uint32_t)aux_write(aux_context, p2);
         return CPM_AUX_ERROR;

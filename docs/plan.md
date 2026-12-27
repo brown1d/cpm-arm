@@ -96,7 +96,13 @@ The guest compatibility track adds a Z80 execution environment with separate 64 
 
 ## Additional features
 
-[Feature roadmap](feature-plan.md): FEAT-01 (configurable multi-emulation console, default 80x25), FEAT-02 (resident break monitor and disk swapping), and FEAT-03 (hot-pluggable USB disk images). These are independently reviewable feature workstreams alongside the native development tools.
+Use the applicable CP/M BIOS and BDOS calling conventions for custom
+hardware and virtual devices. Keep transport and platform details behind
+the BIOS. Where CP/M variants assign different meanings to a function
+number, preserve the existing CP/M-M3 interface and use an explicit
+compatibility mapping for the other variant.
+
+[Feature roadmap](feature-plan.md): FEAT-01 (configurable multi-emulation console, default 80x25), FEAT-02 (resident break monitor and disk swapping), FEAT-03 (hot-pluggable USB disk images), and [FEAT-04 (network, clock and auxiliary TCP)](network-plan.md). These are independently reviewable feature workstreams alongside the native development tools.
 
 ## Optional add-ons
 

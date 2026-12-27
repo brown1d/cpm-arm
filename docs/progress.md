@@ -388,3 +388,69 @@ QEMU has no physical firmware boot coverage. The authorized BASIC-80 5.21
 reference, physical Pi console and UART, and physical cold-boot persistence
 remain pending. The [BASIC guide](basic.md) lists the implemented subset
 and format differences.
+
+## FEAT-04 — Network, clock and auxiliary TCP specification
+
+Added `docs/network-plan.md` with Ethernet and conditional Pi WLAN,
+static IPv4 and DHCP, DNS and NTP, background startup, monitor status and
+persistent configuration, and an outbound TCP endpoint for READER/PUNCH
+and Kermit. Specified silent drops while disconnected, virtual CTS/RTS
+and no replay after reconnect. Updated the base plan, feature and add-on
+roadmaps, auxiliary ABI notes, README and handoff. Preserved CP/M BIOS and
+BDOS calling conventions as the device boundary. Checked the pinned
+Circle Ethernet, WLAN and NTP interfaces, the current CP/M-M3 BIOS
+numbering, and the Digital Research CP/M Plus TIME and BDOS formats.
+Implementation and runtime acceptance remain pending.
+
+## FEAT-02 and FEAT-03 — Resident monitor and USB/SD mappings
+
+Added the resident CCP `MON` command, guarded TPA examination, register
+display, sync, and the mount commands under `platform/pi3/monitor.*`.
+The pinned Circle IRQ patch and `monitor_entry.S` preserve AArch32 and
+VFP state on a USB Ctrl+Alt+Pause stop. The saved frame and monitor stack
+are resident. Disk and configuration mutations require the idle CCP
+boundary. A media change returns through a BDOS reset and fresh CCP.
+PiStorage uses Circle USB device registration and FatFs for optional
+drive attachment, identity checks, planned eject and removal invalidation.
+A: remains pinned. Runtime drive bindings are session-only.
+
+`make qemu-monitor` exercised a resident CCP session, an SD swap, USB
+FAT32 listing, attach and eject, hotplug reattach and surprise removal,
+and register-preserving ARM/Thumb continue and warm-boot abort. It also
+exercised the native BIOS monitor request. Logs are `build/monitor-uart.log`,
+`build/monitor-cold-uart.log` and `build/monitor-usb-uart.log`.
+Physical USB hotplug, power-loss recovery and the hardware keyboard chord
+remain to be checked on spare media.
+
+## FEAT-04 — Ethernet, CP/M clock and AUX TCP
+
+Added the bounded configuration parser and network tasks in
+`platform/pi3/network.*`, and the standard clock format and NTP validation
+in `cpm/clock.*`. UART and TCP share BIOS READER/PUNCH and BDOS 3/4.
+An explicitly selected Plus compatibility bank exposes standard AUXIST
+and AUXOST semantics while preserving the M3 assignments of those slots.
+Monitor settings are staged independently from active settings and saved
+to `CPM.INI` with a recovery copy. A change to an already-running
+Ethernet addressing configuration requires a cold boot after saving.
+Wi-Fi credentials can be stored. Wi-Fi association is pending the
+supplicant and board firmware integration.
+
+`make test` passed host checks for CP/M time conversion, invalid BCD,
+NTP reply validation and auxiliary readiness. The QEMU CCP, native
+loader, terminal, DR utilities and physical-UART emulation regressions
+passed. `make qemu-network` passed static IPv4 and DHCP, DNS, NTP by
+address and name, high-bit and embedded EOF bytes through BDOS 3/4,
+disconnected drop and EOF, virtual CTS/RTS and reconnect without replay.
+It used a local QEMU 11.1.2 build with Circle's documented DWC2 fix
+and a socket-pair peer. Stock QEMU did not deliver incoming Ethernet
+frames to Circle. TCP and DHCP transcripts and packet captures are
+`build/network-{static,dhcp}-uart.log` and
+`build/network-{static,dhcp}.pcap`.
+
+The verified kit is
+`build/releases/cpm-arm-local-p10-aa1839ea34df-5b94a2a850f2`.
+`make qemu-release` booted that staged kernel and images, exercised
+`MON` and the network-off/clock-unset defaults, then passed the existing
+cold-boot and file checks. The [operator guide](monitor.md) and network
+specification ship with the kit. Physical Pi 3B/3B+ checks, Wi-Fi and
+Kermit protocol interoperability remain pending.

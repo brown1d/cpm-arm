@@ -16,6 +16,9 @@ M3_PATCHES = tuple(
                         ("glue/calledbydri.c", "m3-calledbydri.patch"))
 )
 CIRCLE_PATCHES = (
+    ("exceptionstub.S", Path("vendor/circle-monitor-irq.patch"),
+     "d54831b7890141cb1dabf64f6aea6f110bd7d65f3d8a7a7044fe8afefc5de331",
+     "8e1282cfeb5b5da76fb486d159751ff4a6f75ccdf7c6e953d13bd3a6ce4fe476"),
     ("pagetable.cpp", Path("vendor/circle-executable-tpa.patch"),
      "39eebd62da531c08dd5b8baf3800466baf19212d8d6b28247cdb85cdb9dc8aee",
      "5aed1026a6896ee7921ce22eef4cb1b49b11b5f4edd317733700e67a347f716a"),
@@ -126,12 +129,13 @@ def compiler():
 def build_id():
     sources = [PI / n for n in ("main.cpp", "console.cpp", "console.h", "storage.cpp", "storage.h",
                                  "libc/string.h", "native_entry.S", "debug_entry.S", "terminal_display.cpp",
-                                 "terminal_display.h", "tpa.ld", "Makefile")]
+                                 "terminal_display.h", "tpa.ld", "Makefile", "monitor.cpp", "monitor.h",
+                                 "monitor_entry.S", "network.cpp", "network.h")]
     sources += [Path(n) for n in ("bios/console_core.c", "bios/console.h", "bios/console_backend.h",
                                   "apps/console_echo.c", "apps/console_echo.h", "Makefile",
                                   "bios/record_disk.c", "bios/record_disk.h", "bios/terminal.c",
                                   "bios/terminal.h", "bios/terminal_config.c", "cpm/terminal_abi.h",
-                                  "cpm/aux_abi.h",
+                                  "cpm/aux_abi.h", "cpm/clock.c", "cpm/clock.h", "cpm/monitor_abi.h",
                                   "bios/m3_bios.c", "bios/m3_bios.h",
                                   "cpm/config.h", "cpm/session.c", "cpm/session.h",
                                   "cpm/arm_abi.h", "cpm/arm_image.h", "cpm/arm_image.c", "cpm/arm_debug.h", "cpm/arm_debug.c", "cpm/native.c", "cpm/native.h",

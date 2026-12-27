@@ -1,13 +1,31 @@
 --- a/pip.c
 +++ b/pip.c
-@@ -2098,5 +2098,5 @@
+@@ -1578,4 +1578,8 @@
+ 		{
+ 			_punch(b);
++			if (!dr_aux_available()) {
++				print("Auxiliary output disconnected");
++				nonfile_error(5);
++			}
+ 		}
+ 		else				/* MP/M does not support    */
+@@ -1759,4 +1763,8 @@
+ 			nonfile_error(4);
+ 		b = _reader() & 0x7f;		/* Not MP/M: get character  */
++		if (!dr_aux_available()) {
++			print("Auxiliary input disconnected");
++			nonfile_error(5);
++		}
+ 		break;
+ 
+@@ -2098,5 +2106,5 @@
  size_memory()					/*   source and destination*/
  {						/*   buffers		   */
 -	UWORD		freespace;
 +	unsigned long	freespace;
  	static UWORD	allocated = 0;
  	static BYTE	*base;
-@@ -2106,7 +2106,10 @@
+@@ -2106,7 +2114,10 @@
  		base = sbrk(0);			/*   can (even multiple of */
  						/*   SECSIZE)		   */
 -		allocated = (((BYTE *) &freespace - base) - SAFETY) &
@@ -21,7 +39,7 @@
 +		if (!allocated || sbrk(allocated) == (BYTE *) -1)
  		{
  			print("Can't allocate memory");
-@@ -2613,4 +2616,11 @@
+@@ -2613,4 +2624,11 @@
  						/*   match, return invalid  */
  						/*   index		    */
 +	/* Keep the M3 AXI/AXO devices and accept the CP/M-80 names. */
@@ -33,7 +51,7 @@
 +	    utran(combuf.comline[combuf.cbp - 1]) == 'N') return AXOT;
  	for (i = 0; i < TYPES; i++)		/* For each valid name	    */
  	{
-@@ -2917,6 +2927,11 @@
+@@ -2917,6 +2935,11 @@
  		break;				/* Name is unique: go to it!*/
  	
 +	  case AXIT:
@@ -46,7 +64,7 @@
 -	  case AXIT:				/*   file		    */
  	  case INPT:
  		sfile = FALSE;
-@@ -3014,7 +3029,12 @@
+@@ -3014,7 +3037,12 @@
  	    switch (odest.type)			/* We are now in a position */
  	    {					/*   to handle special cases*/
 +	      case AXOT:

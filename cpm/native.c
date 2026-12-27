@@ -28,6 +28,8 @@ extern _Noreturn void cpm_enter_arm(cpm_basepage_t *page, uintptr_t entry, uintp
 static uintptr_t pending_entry;
 static int running;
 
+int cpm_native_running(void) { return running; }
+
 void cpm_reset_native(void)
 {
     pending_entry = 0;

@@ -56,6 +56,12 @@ def main(argument):
             def send(text, expected, prompt=CCP_PROMPT):
                 ask(proc, selector, transcript, text, expected, prompt)
 
+            if info.get("resident_services") == 1:
+                monitor = b"MON> "
+                send(b"MON\r", b"CP/M resident monitor", monitor)
+                send(b"NET STATUS\r", b"NET off", monitor)
+                send(b"TIME\r", b"Clock unset", monitor)
+                send(b"CONT\r", CCP_PROMPT)
             if info.get("terminal"):
                 send(b"TERM\r", b"VT102 80x25")
                 send(b"TERM ADM3A\r", b"ADM3A 80x25")

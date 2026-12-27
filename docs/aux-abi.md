@@ -16,7 +16,7 @@ All results are 32-bit. The following operations form the initial ABI.
 
 | P1 | P2 | Result |
 |---|---|---|
-| 0, INFO | 0 | 0 for unavailable, 1 for PL011 |
+| 0, INFO | 0 | 0 for unavailable, 1 for PL011, 2 for connected TCP |
 | 1, POLL | 0 | A raw byte from 0 to 255, or `0x100` when no byte is available |
 | 2, WRITE | Byte from 0 to 255 | 0 on success |
 
@@ -25,5 +25,11 @@ historical text conventions after reading from the driver. Use the raw
 operations for protocol bytes with bit 7 set or embedded Ctrl-Z.
 [ABI constants](../cpm/aux_abi.h)
 
-The resident monitor plan adds route selection for a future TCP stream.
-[Monitor transport specification](feature-plan.md#auxiliary-transport-routing)
+The planned TCP route preserves the standard BIOS and BDOS auxiliary calls and places routing and diagnostics in the monitor. [Network and transport specification](network-plan.md#readerpunch-over-tcp)
+
+For readiness, the packed BIOS block can select the CP/M Plus
+compatibility bank with `0x200` in its function word. Functions 18
+and 19 in that bank are AUXIST and AUXOST. Both accept zero parameters
+and report `0xFF` for ready or zero for idle. This leaves the native
+CP/M-M3 functions at 18 and 19 intact. Standard READER/PUNCH and BDOS
+3/4 use the selected route.

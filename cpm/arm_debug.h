@@ -12,4 +12,5 @@ struct cpm_debug_request {
 
 unsigned cpm_debug_start(const struct cpm_debug_request *);
 void cpm_debug_reset(void);
+int cpm_debug_is_active(void);
 #endif

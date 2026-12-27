@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "session.h"
+#include "clock.h"
 #include "native.h"
 #include "arm_debug.h"
 #include <cpm.h>
+#include <stddef.h>
 
 extern int bdosinit(void);
+extern int cpm_bios_in_tpa(uintptr_t address, size_t bytes);
 extern int ccp(void);
 extern unsigned int m3_bdos(unsigned short function, unsigned int parameter);
 extern void bios_conout(unsigned char);
@@ -20,6 +23,11 @@ unsigned int bdos(unsigned short function, unsigned int parameter)
 {
     if (function == bdos_version_c)
         return 0xff22; /* Local ARM architecture marker, CP/M 2.2 API level. */
+    if (function == 104 || function == 105) {
+        if (!cpm_bios_in_tpa(parameter, 4)) return 255;
+        return function == 104 ? cpm_clock_set((const uint8_t *)(uintptr_t)parameter)
+                               : cpm_clock_get((uint8_t *)(uintptr_t)parameter);
+    }
     if (function == CPM_DEBUG_START) return cpm_debug_start((const void *)(uintptr_t)parameter);
     return m3_bdos(function, parameter);
 }

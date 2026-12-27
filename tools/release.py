@@ -28,6 +28,7 @@ PHASE09_APPS = ("HELLO.ARM", "THUMB.ARM", "BIOSTEST.ARM", "ABITEST.ARM", "ED.ARM
 DR_UTILITY_SET = "digital-research"
 NATIVE_TOOLCHAIN = 2
 TERMINAL_VERSION = 1
+RESIDENT_SERVICES = ("docs/monitor.md", "docs/network-plan.md", "cpm/monitor_abi.h", "cpm/aux_abi.h")
 TERMINAL_KIT_DOCS = ("docs/terminal.md", "cpm/terminal_abi.h", "tests/terminal_probe.c")
 GAMES_KIT_FILES = {f"SD/DISKS/{GAMES_IMAGE}", "docs/games.md", "notices/Frotz-COPYING",
                    "notices/Frotz-AUTHORS", "notices/Zork-LICENSE"}
@@ -99,7 +100,7 @@ def publish(stage, label, *, latest=False):
     print(f"PASS staged {target}")
 
 
-def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal=None, games=None, editor=None, basic=None):
+def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal=None, games=None, editor=None, basic=None, resident=None):
     result = {"build_id": identifier, "target": "Raspberry Pi 3B/3B+ AArch32", "gcc": GCC_VERSION,
             "circle": ARCHIVES["circle"][0], "cpm_m3": ARCHIVES["cpm-m3"][0], "firmware": FW,
             "applications": apps}
@@ -115,6 +116,8 @@ def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal
         result["microemacs"] = editor
     if basic is not None:
         result["basic"] = basic
+    if resident is not None:
+        result["resident_services"] = resident
     return result
 
 
@@ -126,7 +129,7 @@ def local_release(base_only=False):
         stage = Path(temporary) / "local"
         for name in SD_BOOT:
             copy_file(BOOT / name, stage / "SD" / name)
-        for name in ("LICENSE", *KIT_DOCS, *NATIVE_KIT_DOCS, *TERMINAL_KIT_DOCS):
+        for name in ("LICENSE", *KIT_DOCS, *NATIVE_KIT_DOCS, *TERMINAL_KIT_DOCS, *RESIDENT_SERVICES):
             copy_file(Path(name), stage / name)
         for name in ("docs/development.md", "sdk/README.md"):
             copy_file(Path(name), stage / name)
@@ -174,7 +177,7 @@ def local_release(base_only=False):
                         {name: [len(data), hashlib.sha256(data).hexdigest()]
                          for name, data in editor.items()} if editor else None,
                         {name: [len(data), hashlib.sha256(data).hexdigest()]
-                         for name, data in basic.items()} if basic else None)
+                         for name, data in basic.items()} if basic else None, resident=1)
         if editor:
             copy_file(Path("docs/microemacs.md"), stage / "docs/microemacs.md")
             copy_file(EDITOR_SOURCE / "UNLICENSE", stage / "notices/MicroEMACS-UNLICENSE")
@@ -260,6 +263,8 @@ def verify_contents(root):
     games = info.get("games")
     editor = info.get("microemacs")
     basic = info.get("basic")
+    resident = info.get("resident_services")
+    require(resident is None or (type(resident) is int and resident == 1), "invalid resident services version")
     require(terminal is None or (type(terminal) is int and terminal == TERMINAL_VERSION),
             "invalid terminal version")
     require(games is None or (terminal == TERMINAL_VERSION and isinstance(games, dict) and
@@ -285,7 +290,7 @@ def verify_contents(root):
         names = (*names, *DEVELOPMENT_APPS)
     require((utility_set is None or utility_set == DR_UTILITY_SET) and
             isinstance(programs, dict) and set(programs) == set(names) and
-            info == metadata(info["build_id"], programs, utility_set, native_toolchain, terminal, games, editor, basic),
+            info == metadata(info["build_id"], programs, utility_set, native_toolchain, terminal, games, editor, basic, resident),
             "invalid release metadata")
     banner = f"CP/M-ARM build={info['build_id']} AArch32\n".encode("ascii")
     require(banner in (root / "SD" / IMAGE).read_bytes(),
@@ -364,6 +369,8 @@ def verify_release(root):
         expected |= EDITOR_KIT_FILES
     if info.get("basic") is not None:
         expected |= BASIC_KIT_FILES
+    if info.get("resident_services") == 1:
+        expected |= set(RESIDENT_SERVICES)
     require(actual == expected,
             f"release inventory differs (missing {sorted(expected - actual)}, extra {sorted(actual - expected)})")
     recorded = (root / "SHA256SUMS").read_bytes()

@@ -53,15 +53,15 @@ def verify_boot(data, identifier=None):
 
 
 def regression(mode, *, card=None, expected_storage=None, log=None, dialogue=None,
-               kernel=BOOT / IMAGE, identifier=None):
+               kernel=BOOT / IMAGE, identifier=None, devices=(), descriptors=()):
     if log is None:
         log = Path("build/uart.log" if mode == "boot" else "build/console-uart.log")
-    cmd = qemu_command("stdio", kernel)
+    cmd = qemu_command("stdio", kernel) + list(devices)
     if card is not None:
         cmd += ["-drive", f"if=sd,format=raw,file={card}"]
     data = bytearray()
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          bufsize=0) as proc, selectors.DefaultSelector() as selector:
+                          bufsize=0, pass_fds=descriptors) as proc, selectors.DefaultSelector() as selector:
         selector.register(proc.stdout, selectors.EVENT_READ)
         try:
             read_until(proc, selector, data, lambda data: BOOT_END in data or b"FAIL" in data)

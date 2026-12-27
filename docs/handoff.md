@@ -35,7 +35,7 @@ BUG-01 is closed at the user's request after they reported that the symptom appe
 
 ## Feature track
 
-FEAT-01 ships the configurable HDMI terminal and TERM. Run `make test-terminal qemu-terminal` for modeled-screen, USB, UART and framebuffer checks. Keep mode and geometry independent, and use the [terminal guide](terminal.md) for the pending Pi acceptance. FEAT-02 and FEAT-03 remain planned. Reuse resident DDT where it fits FEAT-02 and require a CCP boundary for disk mappings. [Feature roadmap](feature-plan.md)
+FEAT-01 ships the configurable HDMI terminal and TERM. Run `make test-terminal qemu-terminal` for modeled-screen, USB, UART and framebuffer checks. Keep mode and geometry independent, and use the [terminal guide](terminal.md) for the pending Pi acceptance. FEAT-02 provides `MON`, Ctrl+Alt+Pause, and the native monitor control call. FEAT-03 adds runtime USB FAT32 and SD image mappings. FEAT-04 builds the background Ethernet stack, CP/M wall clock and AUX TCP route. The next checks are Pi 3B/3B+ USB and Ethernet acceptance, followed by optional WLAN firmware and supplicant integration. Addressing changes to an active Ethernet stack apply after a saved configuration and cold boot. [Monitor commands](monitor.md) · [Network configuration](network-plan.md)
 
 ## Add-on track
 

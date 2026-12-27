@@ -25,6 +25,9 @@ Release build `p10-938fcbaf0811` was exercised with QEMU 11.1.2 on macOS and che
 | ADDON-02 MicroEMACS 3.6 | Build `p10-c9bc40d866f0` passed native loading from B:, editing C: via UART and USB, all four terminal personalities, HDMI framebuffer comparison, full and read-only media, backup collision and independent extraction after cold boot. [Editor commands and settings](microemacs.md) | Unrun | Unsupported | Unsupported |
 | UART READER and PUNCH | QEMU PIP transfer over PL011 with AUX aliases, USB control and independent CP/M record comparison. Default serial profile refuses PIP AUX transfers. | Unrun | Unrun | Unrun |
 | ADDON-02C BASIC | QEMU passes direct mode, numbered programs, sequential files, Ctrl-C, protected and full disk errors, and ASCII program persistence. | Unrun | BASIC-80 reference unrun | Unsupported |
+| FEAT-02 Resident monitor | QEMU passes CCP entry, bounds checks, ARM and Thumb IRQ pause/continue, and abort to CCP | Unrun | Unsupported | Unsupported |
+| FEAT-03 USB/SD image mapping | QEMU passes optional SD swap, FAT32 USB attach, file access, and safe eject | Unrun | Unsupported | Unsupported |
+| FEAT-04 Network, CP/M Plus clock and AUX TCP | Host and QEMU pass offline operation and CP/M TIME/BDOS conversion. QEMU with Circle's DWC2 fix passes static IPv4, DHCP, DNS, NTP and raw auxiliary TCP I/O. | Unrun | Unsupported | Unrun |
 | Confirmed sync and cold-boot persistence | Pass for QEMU serial boot and a second QEMU process using the same writable card image | Unrun | Unrun | Unrun |
 | Physical firmware, HDMI and USB keyboard, then serial-only cold boot | Unrun in a physical environment. QEMU uses UART and its own boot stub. | Unrun | Unrun | Unrun |
 

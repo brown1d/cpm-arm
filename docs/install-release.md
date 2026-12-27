@@ -33,6 +33,10 @@ Eject the card before removing it. The default USB keyboard layout is US QWERTY.
 
 The default HDMI terminal is VT102 at 80×25. The optional `[console]` section of `CPM.INI` changes the boot personality and grid. Use `TERM` to query it or switch personalities. Use a working copy of the card for configuration and keep the staged kit to verify pristine hashes. [Terminal setup and hardware tests](docs/terminal.md)
 
+Enter `MON` at the CCP to inspect the system and attach a USB-backed
+CP/M image. The network settings are optional and default to off.
+[Monitor commands](docs/monitor.md) · [Network configuration](docs/network-plan.md)
+
 ## Hardware acceptance
 
 With the Pi powered off, connect a 3.3 V TTL USB serial adapter for the capture and serial-only run. Connect Pi GPIO14 TX (pin 8) to adapter RX, GPIO15 RX (pin 10) to adapter TX, and pin 6 to ground. Leave the adapter power pin disconnected. Open the host's adapter device at 115200 baud, 8N1, with flow control and local echo off. Start logging before powering on. [Raspberry Pi UART pinout and voltage](https://www.raspberrypi.com/documentation/computers/configuration.html#configure-uarts)

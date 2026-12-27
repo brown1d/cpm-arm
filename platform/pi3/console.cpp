@@ -24,6 +24,12 @@
 #include "build_id.h"
 #include "console.h"
 #include "storage.h"
+#include "network.h"
+#include "monitor.h"
+#include "../../cpm/clock.h"
+#include "../../cpm/monitor_abi.h"
+#include <circle/sched/task.h>
+#include <circle/sched/scheduler.h>
 #include "terminal_display.h"
 
 extern "C" unsigned char __cpm_tpa_start[], __cpm_tpa_end[];
@@ -31,6 +37,17 @@ extern "C" unsigned char __cpm_tpa_start[], __cpm_tpa_end[];
 namespace {
 static cpm_terminal terminal;
 static volatile unsigned keyboardFlags;
+class NetworkTask : public CTask {
+public:
+    NetworkTask(PiNetwork &net, bool clock) : net(net), clock(clock) {}
+    void Run() override { if (clock) net.TimeWorker(); else net.Run(); }
+private:
+    PiNetwork &net;
+    bool clock;
+};
+
+uint32_t ReadClock() { return CTimer::Get()->GetUniversalTime(); }
+int WriteClock(uint32_t utc) { return CTimer::Get()->SetTime(utc, FALSE); }
 
 class PiConsole {
 public:
@@ -57,20 +74,25 @@ public:
     TerminalDisplay display;
     bool localInput = false;
     bool transfer = false;
+    PiNetwork *network = nullptr;
+    PiStorage *storage = nullptr;
     CUSBHCIDevice *usb = nullptr;
     CKeyboardBuffer *keyboard = nullptr;
 
     static int Read(void *context)
     {
         auto &console = *static_cast<PiConsole *>(context);
+        if (console.network) CScheduler::Get()->Yield();
         if (console.usb) {
             console.usb->UpdatePlugAndPlay();
+            console.storage->ServiceUSB();
             if (!console.keyboard) {
                 auto *device = static_cast<CUSBKeyboardDevice *>(
                     CDeviceNameService::Get()->GetDevice("ukbd1", FALSE));
                 if (device) {
                     console.keyboard = new CKeyboardBuffer(device);
                     device->RegisterRemovedHandler(RemoveKeyboard, &console);
+                    device->RegisterKeyStatusHandlerRaw(MonitorKeys, TRUE);
                 }
             }
         }
@@ -101,14 +123,26 @@ public:
     {
         auto &console = *static_cast<PiConsole *>(context);
         unsigned char byte;
+        CScheduler::Get()->Yield();
+        if (console.network->TcpSelected()) return console.network->Poll();
+        if (!console.network->UartSelected()) return -1;
         int count = console.uart.Read(&byte, 1);
         if (count < 0) return -1;
         return count == 1 ? static_cast<int>(byte) : static_cast<int>(CPM_AUX_EMPTY);
     }
 
+    static int AuxReady(void *context)
+    {
+        auto &console = *static_cast<PiConsole *>(context);
+        return console.network->OutputReady();
+    }
+
     static int AuxWrite(void *context, uint8_t byte)
     {
         auto &console = *static_cast<PiConsole *>(context);
+        CScheduler::Get()->Yield();
+        if (console.network->TcpSelected()) return console.network->Write(byte);
+        if (!console.network->UartSelected()) return -1;
         return console.uart.Write(&byte, 1) == 1 ? 0 : -1;
     }
 
@@ -160,6 +194,8 @@ public:
         case CPM_TERM_RAW:
             cpm_terminal_discard_replies(&terminal);
             return 0;
+        case CPM_MONITOR_IO:
+            return p2 ? CPM_MONITOR_ERROR : MonitorControl(p1);
         case CPM_TERM_CLOCK:
             return p1 || p2 ? CPM_TERM_ERROR : CTimer::GetClockTicks();
         default:
@@ -241,6 +277,7 @@ extern "C" void cpm_sync_executable()
     PiStorage storage(interrupts, timer);
     CUSBHCIDevice usb(&interrupts, &timer, TRUE);
     PiConsole console(uart, timer);
+    CScheduler scheduler;
 
     bool screen_ready = screen.Initialize();
     CheckTpa(&screen);
@@ -271,8 +308,18 @@ extern "C" void cpm_sync_executable()
     if (console.transfer)
         console.Diagnostic("UART is assigned to READER/PUNCH\n");
     uart.SetOptions(0);
-    if (console.transfer)
-        cpm_bios_bind_aux(PiConsole::AuxPoll, PiConsole::AuxWrite, &console);
+    PiNetwork network(storage, console.transfer);
+    network.Load(storage.Config(), storage.ConfigLength());
+    console.network = &network;
+    console.storage = &storage;
+    cpm_clock_bind(ReadClock, WriteClock);
+    cpm_bios_bind_aux(PiConsole::AuxPoll, PiConsole::AuxWrite, &console);
+    cpm_bios_aux_endpoint(network.UartSelected() ? CPM_AUX_UART : CPM_AUX_UNAVAILABLE);
+    cpm_bios_bind_aux_ready(PiConsole::AuxReady);
+    BindMonitor(storage, network);
+    timer.RegisterPeriodicHandler(MonitorTick);
+    new NetworkTask(network, false);
+    new NetworkTask(network, true);
     cpm_console_bind(PiConsole::Read, PiConsole::Write, &console);
     cpm_console_bind_control(PiConsole::Control);
     cpm_console_bind_reply(PiConsole::Reply);

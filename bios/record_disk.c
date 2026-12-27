@@ -56,7 +56,7 @@ static cpm_disk_result parse_ini(const char *ini, size_t size,
         return CPM_DISK_CONFIG;
     const char *cursor = ini;
     const char *limit = ini + size;
-    enum { NONE, DRIVES, CONSOLE } section = NONE;
+    enum { NONE, DRIVES, CONSOLE, OPTIONAL } section = NONE;
     int seen_drives = 0;
     unsigned seen_console = 0;
     while (cursor < limit) {
@@ -74,6 +74,7 @@ static cpm_disk_result parse_ini(const char *ini, size_t size,
         while (end > start && space(end[-1]))
             --end;
         if (nul) {
+            if (section == OPTIONAL) continue;
             if (section != CONSOLE) return CPM_DISK_CONFIG;
             console->warnings |= TERM_CFG_UNKNOWN;
             continue;
@@ -92,6 +93,12 @@ static cpm_disk_result parse_ini(const char *ini, size_t size,
             section = DRIVES;
             continue;
         }
+        if ((length == 9 && !memcmp(start, "[network]", 9)) ||
+            (length == 5 && !memcmp(start, "[aux]", 5))) {
+            section = OPTIONAL;
+            continue;
+        }
+        if (section == OPTIONAL) continue;
         if (section == CONSOLE) {
             cpm_terminal_config_line(console, start, end, &seen_console);
             continue;

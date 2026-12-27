@@ -218,9 +218,9 @@ Start with single-file SEND and RECEIVE, a one-packet window, bounded packet len
 
 - The Pi 3B/3B+ PL011 (UART0 on GPIO14/15) is the default serial console. Set `uart=transfer` in the `[console]` section of `CPM.INI` to assign the port to CP/M READER/PUNCH. The operator uses HDMI/USB. Recovery is to remove that line or set `uart=console`. [Commands and wiring](utilities.md#pip-over-uart)
 - BIOS READER/PUNCH and BDOS 3/4 use the selected auxiliary endpoint. PIP exposes M3's `AXI:` and `AXO:` and accepts `RDR:` and `PUN:` aliases. Both PIP and Kermit can use the dedicated transfer port, one operation at a time.
-- Kermit may access the UART byte driver directly. On CP/M-ARM the packed BIOS auxiliary interface at `0x107` gives native apps direct byte polling and writes without console handling or PIP's text conventions. Keep any platform-specific register handling inside the resident driver, so Kermit can follow the endpoint chosen by the monitor. [Auxiliary ABI](aux-abi.md)
+- Kermit uses standard CP/M BIOS/BDOS auxiliary byte and readiness conventions. Keep direct UART or TCP device access in the resident driver. The existing ARM raw extension remains available for existing callers. [Auxiliary ABI](aux-abi.md)
 - Start with 115200 baud, 8N1 and no software flow control. For Kermit, implement bounded deadlines, USB Ctrl-C cancellation, and acquire/release if needed for protocol ownership. Clear or account for stale bytes on handoff and warm boot. Kernel diagnostics stay off the transfer wire. A second simultaneous physical serial console is a separate hardware option.
-- TCP socket selection belongs to FEAT-02. The Kermit protocol engine should use the same raw byte operations over UART or a future socket. [Monitor routing](feature-plan.md#auxiliary-transport-routing)
+- FEAT-04 adds TCP setup in `CPM.INI` and route selection in the FEAT-02 monitor. Both routes use the same CP/M application interface. [Auxiliary transport specification](network-plan.md#readerpunch-over-tcp)
 
 ### 3. CP/M file handling and packaging
 
