@@ -14,7 +14,10 @@ static bool equals(const char *p, size_t n, const char *word)
 
 void cpm_terminal_defaults(cpm_terminal_config *config)
 {
-    *config = (cpm_terminal_config){CPM_TERM_VT102, TERM_DEFAULT_COLUMNS, TERM_DEFAULT_ROWS, 0, 0};
+    *config = (cpm_terminal_config){
+        .mode = CPM_TERM_VT102, .columns = TERM_DEFAULT_COLUMNS,
+        .rows = TERM_DEFAULT_ROWS, .color = CPM_TERM_WHITE
+    };
 }
 
 unsigned cpm_terminal_mode(const char *text, size_t size)
@@ -23,6 +26,14 @@ unsigned cpm_terminal_mode(const char *text, size_t size)
     if (equals(text, size, "VT52")) return CPM_TERM_VT52;
     if (equals(text, size, "VT320")) return CPM_TERM_VT320;
     if (equals(text, size, "ADM3A") || equals(text, size, "ADM-3A")) return CPM_TERM_ADM3A;
+    return 0;
+}
+
+static unsigned color_id(const char *text, size_t size)
+{
+    if (equals(text, size, "WHITE")) return CPM_TERM_WHITE;
+    if (equals(text, size, "AMBER")) return CPM_TERM_AMBER;
+    if (equals(text, size, "GREEN")) return CPM_TERM_GREEN;
     return 0;
 }
 
@@ -69,6 +80,11 @@ void cpm_terminal_config_line(cpm_terminal_config *c, const char *start, const c
         fallback = TERM_DEFAULT_ROWS;
         target = &c->rows;
         setting = dimension(value, end, TERM_MIN_ROWS, TERM_MAX_ROWS);
+    } else if (equals(start, length, "COLOR")) {
+        field = TERM_CFG_COLOR;
+        fallback = CPM_TERM_WHITE;
+        target = &c->color;
+        setting = color_id(value, end - value);
     } else if (equals(start, length, "UART")) {
         field = TERM_CFG_UART;
         fallback = 0;

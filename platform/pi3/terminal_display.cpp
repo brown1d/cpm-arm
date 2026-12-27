@@ -1,10 +1,43 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "terminal_display.h"
+#include <circle/bcmpropertytags.h>
+#include <circle/koptions.h>
 #include <circle/util.h>
 #include <circle/synchronize.h>
 #include <circle/timer.h>
 
 namespace {
+constexpr uint32_t RGB(unsigned red, unsigned green, unsigned blue)
+{
+    return red | (green << 8) | (blue << 16);
+}
+
+constexpr uint32_t Foreground[][2] = {
+    {RGB(191, 191, 191), RGB(238, 238, 238)}, // White
+    {RGB(224, 150, 48), RGB(255, 194, 85)},   // Amber
+    {RGB(77, 194, 95), RGB(131, 238, 147)},    // Green
+};
+
+bool RedFirst()
+{
+    if (auto *options = CKernelOptions::Get()) {
+        const char *order = options->GetAppOptionString("fborder", "");
+        if (!strcmp(order, "rgb")) return true;
+        if (!strcmp(order, "bgr")) return false;
+
+        // Circle's legacy framebuffer allocation leaves the pixel-order
+        // request unset. In that path the firmware hint gives the byte order.
+        unsigned swap = options->GetAppOptionDecimal("bcm2708_fb.fbswap");
+        if (swap <= 1) return swap == 0;
+    }
+
+    constexpr unsigned GetPixelOrder = 0x00040006;
+    CBcmPropertyTags tags;
+    TPropertyTagSimple order{};
+    // Use the Pi's legacy blue-first layout if neither hint is available.
+    return tags.GetTag(GetPixelOrder, &order, sizeof order) && order.nValue == 1;
+}
+
 unsigned Min(unsigned a, unsigned b) { return a < b ? a : b; }
 
 bool LinePixel(unsigned glyph, unsigned x, unsigned y, unsigned w, unsigned h)
@@ -48,6 +81,7 @@ bool TerminalDisplay::Bind(CBcmFrameBuffer &buffer, const cpm_terminal &model)
     cellHeight = scale ? fontHeight * scale : Min(fontHeight, maxHeight);
     left = (buffer.GetWidth() - cellWidth * model.columns) / 2;
     top = (buffer.GetHeight() - cellHeight * model.rows) / 2;
+    redFirst = RedFirst();
     frame = &buffer;
     memset(reinterpret_cast<void *>(frame->GetBuffer()), 0, frame->GetSize());
     DataMemBarrier();
@@ -60,7 +94,9 @@ void TerminalDisplay::Draw(const cpm_terminal &t, unsigned x, unsigned y)
     unsigned code = cell.glyph;
     bool reverse = bool(cell.attributes & CPM_TERM_REVERSE) ^ t.reverse ^ bell;
     bool hide = (cell.attributes & CPM_TERM_HIDDEN) || ((cell.attributes & CPM_TERM_BLINK) && blink);
-    unsigned foreground = cell.attributes & CPM_TERM_BOLD ? 0xeeeeee : 0xbfbfbf;
+    unsigned foreground = Foreground[t.color - CPM_TERM_WHITE][bool(cell.attributes & CPM_TERM_BOLD)];
+    if (!redFirst)
+        foreground = ((foreground & 0xff) << 16) | (foreground & 0xff00) | (foreground >> 16);
     unsigned background = 0;
     if (reverse) { background = foreground; foreground = 0; }
     unsigned px = left + x * cellWidth;

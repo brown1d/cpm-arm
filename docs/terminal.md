@@ -2,6 +2,15 @@
 
 CP/M-ARM starts in VT102 mode with an 80-column by 25-row logical screen. At the CP/M prompt, run `TERM` to see the active mode and dimensions. Use `TERM VT102`, `TERM VT52`, `TERM VT320` or `TERM ADM3A` to select a personality. `ADM-3A` is an alias. A mode selection clears the local screen, resets cursor, parser, attributes, margins and keyboard protocol state, and discards buffered local input and replies. The grid size is retained. The selection lasts until reboot or another `TERM` command.
 
+## Screen color
+
+Run `TERM COLOR WHITE`, `TERM COLOR AMBER` or `TERM COLOR GREEN` to
+recolor the HDMI display. All three use a black background. `TERM COLOR`
+reports the current color and `TERM` includes it below the mode and size.
+Recoloring redraws the existing screen immediately. The grid, cursor,
+attributes and input state are preserved. Color changes last until
+reboot or another color selection.
+
 ## Boot configuration
 
 Add this section to `CPM.INI` on the FAT32 volume. Keep the existing drive paths.
@@ -11,15 +20,16 @@ Add this section to `CPM.INI` on the FAT32 volume. Keep the existing drive paths
 terminal=VT102
 columns=80
 rows=25
+color=WHITE
 ```
 
-The section may precede or follow `[drives]`. Missing values use the defaults shown. Mode names and keys are case-insensitive. Columns range from 40 to 132 and rows from 12 to 40. Invalid or repeated settings use the default for that setting and log a diagnostic over UART. Unknown console entries are reported and ignored. A drive-only configuration uses the default terminal.
+The section may precede or follow `[drives]`. Missing values use the defaults shown. Mode names, color names and keys are case-insensitive. Columns range from 40 to 132 and rows from 12 to 40. Invalid or repeated settings use the default for that setting and log a diagnostic over UART. Unknown console entries are reported and ignored. A drive-only configuration uses the default terminal.
 
 The renderer centers the grid in the HDMI framebuffer using Circle's 8×16 bitmap font with line spacing. It enlarges cells when space permits and reduces cell metrics to fit smaller framebuffers. Each cell needs at least 6×9 physical pixels. If a requested grid is too large, HDMI uses the complete 80×25 default geometry with the requested personality and reports the fallback on UART. If even 80×25 cannot fit, the terminal remains available on serial. DEC column-mode commands cannot resize the configured grid. Direct VT52 and ADM-3A addresses above the original hardware's coordinate range use extended byte values on larger grids.
 
 ## Console ownership
 
-CP/M output is mirrored byte-for-byte to UART. A serial terminal or terminal emulator interprets those bytes using its own configuration. `TERM` selects the local model and USB keyboard protocol only. The Pi selects reply ownership by the most recent physical input device read. UART owns replies at boot and on keyboard removal. When a local USB keystroke selects the local terminal, its DA and DSR replies enter a separate input queue. They are never sent out over UART or echoed by BDOS 1. The BDOS break check reads physical input only. Buffered line input discards terminal replies. Read replies using direct BIOS console input, BDOS 6, or BDOS 1.
+CP/M output is mirrored byte-for-byte to UART. A serial terminal or terminal emulator interprets those bytes using its own configuration, including text colors. `TERM` controls the local display and USB keyboard protocol. The Pi selects reply ownership by the most recent physical input device read. UART owns replies at boot and on keyboard removal. When a local USB keystroke selects the local terminal, its DA and DSR replies enter a separate input queue. They are never sent out over UART or echoed by BDOS 1. The BDOS break check reads physical input only. Buffered line input discards terminal replies. Read replies using direct BIOS console input, BDOS 6, or BDOS 1.
 
 The USB keyboard uses Circle's configured layout for ordinary typing, including US/UK QWERTY and FR AZERTY. The existing `keymap=` boot option still applies. Layout-independent cursor, function and keypad keys follow the selected protocol. The protocol's keypad mode determines numeric or application behavior. Ctrl-C remains a physical CCP break. Terminal BEL produces a brief visual flash on HDMI. An attached serial terminal can provide its own bell.
 
@@ -37,7 +47,7 @@ The USB keyboard uses Circle's configured layout for ordinary typing, including 
 
 VT102 and VT320 support entering VT52 compatibility with DECANM and leaving it with ESC <. In that submode ESC Z identifies the DEC ANSI terminal as ESC / Z. A directly selected VT52 stays in its own personality until TERM changes it.
 
-The model uses single-width, single-height cells. It omits remote width changes, double-size lines, printer control, keyboard LEDs or lock control from host escape sequences, downloadable character sets, programmable keys, color, sixel and other graphics protocols. G2/G3 switching, extended reports and selective erasure are outside the subset. Several uncommon historical symbols render as approximations. Unsupported control strings are discarded, with bounded recovery for an unterminated string. Terminal reply buffering is bounded at 64 bytes and drops whole replies if the queue fills.
+The model uses single-width, single-height cells. It omits remote width changes, double-size lines, printer control, keyboard LEDs or lock control from host escape sequences, downloadable character sets, programmable keys, application-controlled SGR colors, sixel and other graphics protocols. G2/G3 switching, extended reports and selective erasure are outside the subset. Several uncommon historical symbols render as approximations. Unsupported control strings are discarded, with bounded recovery for an unterminated string. Terminal reply buffering is bounded at 64 bytes and drops whole replies if the queue fills.
 
 ### Reference manuals
 
@@ -48,7 +58,7 @@ The model uses single-width, single-height cells. It omits remote width changes,
 
 ## BDOS 50 extension
 
-Use the existing packed direct BIOS block. All return values are 32-bit. The historical BIOS calls occupy the low numbers, with local drive status at 24. The ARM terminal extensions use `0x100` through `0x106`. The constants and attributes are in [terminal_abi.h](../cpm/terminal_abi.h).
+Use the existing packed direct BIOS block. All return values are 32-bit. The historical BIOS calls occupy the low numbers, with local drive status at 24. The ARM terminal extensions use `0x100` through `0x106` and `0x109`. The constants and attributes are in [terminal_abi.h](../cpm/terminal_abi.h).
 
 | BIOS call | P1 | P2 | Result |
 |---|---|---|---|
@@ -59,8 +69,9 @@ Use the existing packed direct BIOS block. All return values are 32-bit. The his
 | `0x104` RAW | Raw version 1 | 1 to acquire or 0 to release | Zero on success. |
 | `0x105` POLL | 0 | 0 | Raw physical input byte or `0xFFFFFFFF` when no byte is available. Requires RAW. |
 | `0x106` CLOCK | 0 | 0 | Free-running microsecond clock, wrapping at 32 bits. Compute elapsed time with unsigned subtraction. |
+| `0x109` COLOR | Color version 1 | 0 to query, 1 WHITE, 2 AMBER, or 3 GREEN | Active color ID. Setting the color invalidates the framebuffer grid without resetting terminal state. |
 
-Invalid requests return `0xFFFFFFFF`. The service accepts no pointers. `TERMTEST` exercises the model via the normal BIOS console services and this read-only inspection interface.
+Invalid requests return `0xFFFFFFFF`. The service accepts no pointers. `TERMTEST` exercises the model via the normal BIOS console services and the inspection and color interfaces.
 
 A transient that acquires RAW reads with POLL and writes with BIOS CONOUT.
 BDOS skips its physical break and lookahead checks while the lease is active,
@@ -73,3 +84,12 @@ returning to the CCP. BIOS cold and warm boot also release the lease.
 Run `make test-terminal qemu-terminal`. The host suite compares full grids, cursor, attributes, dirty redraw state, replies and key strings. The QEMU suite runs the native probe in all four modes, tests serial fallback and reply ownership, exercises real emulated USB cursor and keypad reports, and compares the expected inverse cell and adjacent blank cell in `build/terminal-demo.ppm`. The UART captures are `build/terminal-*-uart.log`.
 
 For physical verification, use a spare card and boot with 80×25 and 80×24. In each mode run `TERMTEST LOCAL` over the USB keyboard, then press Up and keypad 1 when prompted. Check HDMI readability, replug the keyboard, repeat using UART with `TERMTEST`, and use a full-screen CP/M application configured for the chosen protocol. Physical Pi acceptance remains pending.
+
+### Framebuffer channel order
+
+The Pi's legacy framebuffer boot hint takes priority over the mailbox
+pixel-order response. If amber still appears blue on a particular
+display, append `fborder=bgr` to the existing line in the SD card's
+`cmdline.txt`, reboot, and run `TERM COLOR AMBER`. The corresponding
+red-first override is `fborder=rgb`. This setting affects HDMI only.
+[Mailbox pixel order](https://github.com/raspberrypi/firmware/wiki/Mailbox-property-interface#get-pixel-order) · [Raspberry Pi legacy framebuffer driver](https://github.com/raspberrypi/linux/blob/rpi-6.6.y/drivers/video/fbdev/bcm2708_fb.c)

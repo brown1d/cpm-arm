@@ -16,7 +16,7 @@ private:
     CCharGenerator font{Font8x16};
     unsigned cellWidth = 0, cellHeight = 0, left = 0, top = 0;
     unsigned bellCount = 0, bellTime = 0;
-    bool blink = false, bell = false;
+    bool blink = false, bell = false, redFirst = true;
 
     void Draw(const cpm_terminal &, unsigned x, unsigned y);
 };

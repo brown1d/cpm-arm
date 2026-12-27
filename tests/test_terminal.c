@@ -195,22 +195,48 @@ static cpm_disk_result open_mock(void *ctx, unsigned drive, const char *path, in
     return CPM_DISK_OK;
 }
 
+static void color_switch(void)
+{
+    assert(cpm_terminal_init(&t, CPM_TERM_VT102, 80, 24));
+    bytes("\033[2;20r\033[2;3H\033[1;4;7mAB\033[0m\033[c\033[4;");
+    static cpm_terminal expected;
+    memcpy(&expected, &t, sizeof t);
+    for (unsigned color = CPM_TERM_AMBER; color <= CPM_TERM_GREEN; ++color) {
+        assert(cpm_terminal_select_color(&t, color));
+        expected.color = color;
+        for (unsigned row = 0; row < t.rows; ++row) {
+            expected.dirty_first[row] = 0;
+            expected.dirty_end[row] = t.columns;
+        }
+        assert(!memcmp(&t, &expected, sizeof t));
+    }
+    assert(!cpm_terminal_select_color(&t, 0));
+    assert(!cpm_terminal_select_color(&t, 255));
+    assert(!memcmp(&t, &expected, sizeof t));
+    bytes("8HX");
+    assert(t.cells[3][7].glyph == 'X');
+    response("\033[?6c");
+    assert(cpm_terminal_select(&t, CPM_TERM_ADM3A));
+    assert(t.color == CPM_TERM_GREEN && t.columns == 80 && t.rows == 24);
+}
+
 static void configurations(void)
 {
     static const struct {
         const char *ini;
-        unsigned mode, columns, rows, warnings, drives, transfer;
+        unsigned mode, columns, rows, warnings, drives, transfer, color;
     } cases[] = {
-        {"[drives]\nA=/A.DSK\n", CPM_TERM_VT102, 80, 25, 0, 1, 0},
-        {"[console]\nterminal=adm-3a\ncolumns=100\nrows = 24\n[drives]\na=/A.DSK\nB=/B.DSK\n",
-         CPM_TERM_ADM3A, 100, 24, 0, 2, 0},
-        {"[drives]\nA=/A.DSK\n[console]\nterminal=BAD\ncolumns=99999999\nrows=24\nunknown=foo\n",
-         CPM_TERM_VT102, 80, 24, TERM_CFG_MODE | TERM_CFG_COLUMNS | TERM_CFG_UNKNOWN, 1, 0},
-        {"[drives]\nA=/A.DSK\n[console]\nterminal=VT52\nrows=24\nrows=25\ncolumns=79\n",
-         CPM_TERM_VT52, 79, 25, TERM_CFG_ROWS, 1, 0},
-        {"[drives]\nA=/A.DSK\n[console]\nUART = Transfer\n", CPM_TERM_VT102, 80, 25, 0, 1, 1},
+        {"[drives]\nA=/A.DSK\n", CPM_TERM_VT102, 80, 25, 0, 1, 0, CPM_TERM_WHITE},
+        {"[console]\nterminal=adm-3a\ncolumns=100\nrows = 24\ncolor= aMbEr\n[drives]\na=/A.DSK\nB=/B.DSK\n",
+         CPM_TERM_ADM3A, 100, 24, 0, 2, 0, CPM_TERM_AMBER},
+        {"[drives]\nA=/A.DSK\n[console]\nterminal=BAD\ncolumns=99999999\nrows=24\nunknown=foo\ncolor=purple\n",
+         CPM_TERM_VT102, 80, 24, TERM_CFG_MODE | TERM_CFG_COLUMNS | TERM_CFG_UNKNOWN | TERM_CFG_COLOR,
+         1, 0, CPM_TERM_WHITE},
+        {"[drives]\nA=/A.DSK\n[console]\nterminal=VT52\nrows=24\nrows=25\ncolumns=79\ncolor=WHITE\ncolor=AMBER\n",
+         CPM_TERM_VT52, 79, 25, TERM_CFG_ROWS | TERM_CFG_COLOR, 1, 0, CPM_TERM_WHITE},
+        {"[drives]\nA=/A.DSK\n[console]\nUART = Transfer\ncolor=green\n", CPM_TERM_VT102, 80, 25, 0, 1, 1, CPM_TERM_GREEN},
         {"[drives]\nA=/A.DSK\n[console]\nuart=transfer\nuart=transfer\n",
-         CPM_TERM_VT102, 80, 25, TERM_CFG_UART, 1, 0},
+         CPM_TERM_VT102, 80, 25, TERM_CFG_UART, 1, 0, CPM_TERM_WHITE},
     };
     cpm_disk_backend backend = {.open = open_mock};
     for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
@@ -222,7 +248,7 @@ static void configurations(void)
         assert(calls == cases[i].drives && disks.open_mask == (1u << calls) - 1);
         assert(config.mode == cases[i].mode && config.columns == cases[i].columns &&
                config.rows == cases[i].rows && config.warnings == cases[i].warnings &&
-               config.uart_transfer == cases[i].transfer);
+               config.uart_transfer == cases[i].transfer && config.color == cases[i].color);
     }
 }
 
@@ -241,6 +267,7 @@ int main(void)
 
     assert(!cpm_terminal_init(&t, CPM_TERM_VT52, 0, 25));
     configurations();
+    color_switch();
     puts("PASS terminal grids, attributes, editing, replies, keys and independent configuration");
     return 0;
 }

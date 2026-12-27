@@ -41,6 +41,12 @@ BUG-04 tracks `IMAGES` and `MEM` falling through to the unknown-command message.
 
 BUG-05 reformats `HELP` and `NET CONFIG` as one command per line, with examples for commands that take arguments. The monitor regression checks that the examples fit a 40-column display. [BUG-05](bugs.md#bug-05--monitor-command-list-is-hard-to-read)
 
+BUG-07 tracks `SAVE "hello"` in MBASIC-80 producing `hello.BAS`.
+Both the CP/M-ARM guest bridge and reference CP/M 2.2 preserved lowercase
+in a direct BDOS probe. Identify the reported BASIC edition and compare
+its save path on both systems before choosing a normalization policy.
+[BUG-07](bugs.md#bug-07--mbasic-80-save-creates-mixed-case-filenames)
+
 ## Feature track
 
 FEAT-01 ships the configurable HDMI terminal and TERM. Run `make test-terminal qemu-terminal` for modeled-screen, USB, UART and framebuffer checks. Keep mode and geometry independent, and use the [terminal guide](terminal.md) for the pending Pi acceptance. FEAT-02 provides `MON`, Ctrl+Alt+Pause, and the native monitor control call. FEAT-03 adds runtime USB FAT32 and SD image mappings. FEAT-04 builds the background Ethernet stack, CP/M wall clock and AUX TCP route. The user confirmed DHCP, NTP, PIP-to-PUNCH transfer to Netcat, saving updated settings to SD, and retaining those settings across a cold boot on hardware. The next hardware checks are TCP READER and USB media handling. Addressing changes to an active Ethernet stack apply after a saved configuration and cold boot. WLAN firmware and supplicant integration remain pending. [Hardware report](progress.md#feat-04--user-reported-hardware-results) · [Monitor commands](monitor.md) · [Network configuration](network-plan.md)
@@ -50,10 +56,20 @@ CCP. The staged kit includes ZHELLO.COM. Run `make test-z80 qemu-z80
 qemu-monitor` for host, shared storage and monitor checks. The user reported
 that ZHELLO runs on Raspberry Pi. WordStar 3.30 and SuperCalc2 1.00 are
 [optional local installs](z80.md#optional-wordstar-and-supercalc2-installation).
-Both passed QEMU save and cold-reopen tests. Use the private B: disk from
-`build-local/z80-office/verified/APPS.DSK` on a spare card and record the same
+Both use the DEC VT-100 application profiles and passed QEMU save and
+cold-reopen tests with the private VT102 console configuration at 80×24. Use the
+private B: disk and `wordstar/CPM.INI` under
+`build-local/z80-office/verified/` on a spare card and record the same
 workflows on HDMI/USB and serial.
 [Z80 operator guide](z80.md) · [Reference and design](z80-plan.md)
+
+FEAT-06 adds black-background white, amber and green HDMI text through
+`TERM COLOR` and the `[console]` boot setting. Run `make test-terminal
+qemu-terminal`. Check all three colors on a spare Pi card, including a
+reverse-video application and a serial-only boot. BUG-06 reproduces
+light-blue amber under QEMU with the legacy framebuffer hint. Check
+the renderer fix on the affected Pi.
+[Terminal controls](terminal.md#screen-color) · [BUG-06](bugs.md#bug-06--amber-appears-light-blue-on-hdmi)
 
 ## Add-on track
 

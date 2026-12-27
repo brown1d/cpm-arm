@@ -128,6 +128,16 @@ bool cpm_terminal_select(cpm_terminal *t, unsigned mode)
     return true;
 }
 
+bool cpm_terminal_select_color(cpm_terminal *t, unsigned color)
+{
+    if (color < CPM_TERM_WHITE || color > CPM_TERM_GREEN) return false;
+    if (color != t->color) {
+        t->color = color;
+        cpm_terminal_redraw(t);
+    }
+    return true;
+}
+
 bool cpm_terminal_init(cpm_terminal *t, unsigned mode, unsigned columns, unsigned rows)
 {
     if (columns < TERM_MIN_COLUMNS || columns > TERM_MAX_COLUMNS ||
@@ -136,6 +146,7 @@ bool cpm_terminal_init(cpm_terminal *t, unsigned mode, unsigned columns, unsigne
     memset(t, 0, sizeof *t);
     t->columns = columns;
     t->rows = rows;
+    t->color = CPM_TERM_WHITE;
     return cpm_terminal_select(t, mode);
 }
 

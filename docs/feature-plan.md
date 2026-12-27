@@ -150,6 +150,87 @@ Implemented direct launch of CP/M-80 `.COM` transients from the native CCP. A bu
 Z80 interpreter translates classic BIOS and BDOS calls to the existing
 CP/M-ARM console and mounted drives. [Implementation plan](z80-plan.md)
 
+## FEAT-06 — Switchable HDMI text colors
+
+Status — Implemented. See the [terminal guide](terminal.md#screen-color) for the command and configuration. Physical Pi acceptance is pending.
+
+Add white, amber and green text on a black background to the FEAT-01 HDMI
+console. The color selection applies to all four terminal personalities.
+It is independent of the protocol and text grid.
+
+### Operator controls
+
+Add a case-insensitive `color` setting to the existing `[console]` section
+of the FAT32-root `CPM.INI`. Stage the default in new SD kits.
+
+```ini
+[console]
+terminal=VT102
+columns=80
+rows=25
+color=WHITE
+```
+
+`WHITE` keeps the current grayscale foreground. `AMBER` and `GREEN` use
+their respective foreground colors. Missing `color` uses `WHITE`. Invalid or
+duplicate entries fall back to `WHITE` with a boot diagnostic. Drive
+mounting and other console settings still proceed.
+
+```text
+A>TERM COLOR AMBER
+A>TERM COLOR GREEN
+A>TERM COLOR WHITE
+A>TERM COLOR
+WHITE
+```
+
+`TERM` retains its existing mode and grid report and adds the active color
+on a separate line. Existing commands such as `TERM VT102` select a
+personality and carry the current color through the change. A color
+change is immediate and lasts until the next change or reboot.
+Set `color` in `CPM.INI` to make it the boot default.
+
+### Implementation
+
+- Extend the console configuration parser and warning flags. Store the
+  active color separately from terminal parser and keyboard state.
+  Preserve it across an emulation switch and framebuffer fallback.
+  Provide a versioned query and set operation through the existing
+  CP/M-ARM BDOS 50 direct BIOS interface. Audit the function number before
+  assigning it and preserve existing terminal ABI layouts and return
+  values. Reject an invalid runtime selection and retain the current color.
+- Replace the framebuffer renderer's fixed foreground values with a table
+  containing normal and bold intensities for each color. Use the selected
+  foreground for glyphs, underlining and the cursor. Reverse video swaps
+  foreground and background for the affected cells. Preserve blink,
+  hidden text, screen-wide reverse and the visual bell. Keep the border
+  black. Mark the full grid dirty on a successful switch so existing
+  text is recolored without clearing cells, moving the cursor, or changing
+  scroll margins and pending input.
+- Apply the color locally on HDMI. Serial-only users can query and select
+  the setting through `TERM`. UART carries the application byte stream
+  and normal command responses, with terminal colors set in the external
+  emulator.
+- Update the terminal guide, ABI documentation, staged `CPM.INI`, and the
+  release compatibility matrix. Keep older configurations valid.
+
+### Acceptance
+
+- Host tests cover all three boot values, missing and malformed values,
+  duplicate keys, and independent terminal and drive settings. Check
+  color query/set validation and verify that switching preserves text,
+  cursor, geometry, attributes and parser state.
+- On QEMU, boot at 80×25 and 80×24. Switch through all three colors with
+  `TERM`. Capture framebuffer pixels for existing text, cursor, bold,
+  underline, reverse video and background. Exercise each terminal
+  personality and confirm that a color switch emits no palette escape
+  sequences on UART. Check that an ordinary reboot restores the
+  configured color and a changed `CPM.INI` sets the new default.
+- On a spare Raspberry Pi card, check HDMI legibility in all three colors,
+  including a full-screen application with reverse-video fields. Repeat
+  the switch over serial and record build ID, mode, geometry and results.
+  Run `make release` and `make verify` for the staged defaults.
+
 ## Sequencing and release gates
 
 | Feature | Dependencies | Initial deliverable |
@@ -159,6 +240,7 @@ CP/M-ARM console and mounted drives. [Implementation plan](z80-plan.md)
 | FEAT-03 | Existing storage API; FEAT-02 for integrated operator workflow | Multiple FAT32 volumes, runtime discovery, image attach/eject |
 | FEAT-04 | Existing BIOS, storage and AUX services, with FEAT-02 for monitor controls | Background Ethernet and optional Wi-Fi, CP/M time, outbound AUX TCP |
 | FEAT-05 | Native CCP, BDOS/BIOS, terminal and monitor | Direct .COM launch and CP/M-80 application compatibility |
+| FEAT-06 | FEAT-01 terminal and TERM | Live white, amber and green HDMI text colors, with a boot default in CPM.INI |
 
 FEAT-01 and the storage primitives for FEAT-03 can proceed independently. Coordinate FEAT-02 interrupt/context work with phase 16 before implementing either debugger hook. Test FEAT-03 end-to-end with FEAT-02. These features do not change or block the already defined phases 11–18 or historical reference comparisons.
 

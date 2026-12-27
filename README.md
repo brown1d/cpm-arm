@@ -74,7 +74,7 @@ The local kit also includes SIZEARM, RELOC, a resident DDT debugger, the CLIB C 
 
 ## HDMI terminal
 
-The local terminal defaults to VT102 at 80×25. Run `TERM` at the CCP to show the mode and grid, or use `TERM VT52`, `TERM VT320` or `TERM ADM3A` to switch personalities. Put the boot geometry and initial mode in the optional `[console]` section of `CPM.INI`. [Configuration, protocol coverage and tests](docs/terminal.md)
+The local terminal defaults to VT102 at 80×25. Run `TERM` at the CCP to show the mode and grid, or use `TERM VT52`, `TERM VT320` or `TERM ADM3A` to switch personalities. Switch HDMI text colors with `TERM COLOR WHITE`, `TERM COLOR AMBER` or `TERM COLOR GREEN`. Put the boot geometry, initial mode and `color` in `[console]` in `CPM.INI`. [Configuration, protocol coverage and tests](docs/terminal.md)
 
 Enter `MON` for the resident monitor. It handles USB disk images, network configuration and auxiliary routing. [Monitor and USB commands](docs/monitor.md) · [Network configuration](docs/network-plan.md). [Feature roadmap](docs/feature-plan.md)
 

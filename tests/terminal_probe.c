@@ -63,8 +63,28 @@ void app_main(void *page)
     }
 
     if (screen && mode == CPM_TERM_VT320) {
-        output("\033[2J\033[H\033[7m \033[0m\033[5;1HSCREEN READY\r\n");
-        (void)bios_call(3, 0, 0);
+        unsigned color = bios_call(CPM_TERM_COLOR, CPM_TERM_COLOR_VERSION, 0);
+        if (color != CPM_TERM_WHITE || bios_call(CPM_TERM_COLOR, 0, CPM_TERM_AMBER) != CPM_TERM_ERROR ||
+            bios_call(CPM_TERM_COLOR, CPM_TERM_COLOR_VERSION, 255) != CPM_TERM_ERROR) {
+            report("TERMTEST", "FAIL color service bounds");
+            return;
+        }
+        output("\033[2J\033[H\033[7m \033[0m M\033[1mM\033[0;4m \033[0;8mM\033[0m");
+        const char *const markers[] = {"SCREEN READY", "SCREEN AMBER", "SCREEN GREEN"};
+        for (unsigned index = 0; index < 3; ++index) {
+            unsigned selected = CPM_TERM_WHITE + index;
+            if (bios_call(CPM_TERM_COLOR, CPM_TERM_COLOR_VERSION, selected) != selected ||
+                !cell(0, 0, ' ', CPM_TERM_REVERSE) || !cell(0, 2, 'M', 0) ||
+                !cell(0, 3, 'M', CPM_TERM_BOLD) || !cell(0, 4, ' ', CPM_TERM_UNDERLINE) ||
+                !cell(0, 5, 'M', CPM_TERM_HIDDEN)) {
+                report("TERMTEST", "FAIL color switch changed cells");
+                return;
+            }
+            output("\033[5;1H");
+            output(markers[index]);
+            output("\033[K\033[2;1H");
+            (void)bios_call(3, 0, 0);
+        }
         return;
     }
     if (mode == CPM_TERM_VT320) output("\033 G\233c");

@@ -60,7 +60,8 @@ DISKDEFS = f"""diskdef {FORMAT}
 end
 """
 INI = "[drives]\n" + "".join(f"{drive}=/DISKS/{name}\n" for drive, name in DRIVES.items())
-TERMINAL_INI = INI + "\n[console]\nterminal=VT102\ncolumns=80\nrows=25\n"
+TERMINAL_COLOR_DEFAULT = "color=WHITE\n"
+TERMINAL_INI = INI + "\n[console]\nterminal=VT102\ncolumns=80\nrows=25\n" + TERMINAL_COLOR_DEFAULT
 GAMES_INI = INI + f"E=/DISKS/{GAMES_IMAGE}\n"
 GAMES_TERMINAL_INI = GAMES_INI + TERMINAL_INI[len(INI):]
 

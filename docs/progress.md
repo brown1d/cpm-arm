@@ -585,3 +585,104 @@ The private `build-local/z80-office/verified/APPS.DSK` has SHA-256
 The archives and disk are Git-ignored, and the installer is separate
 from release staging. The input kit and user media were left intact.
 Physical Pi save and reboot checks for both applications remain pending.
+
+Moved the private WordStar copies from `local/` and the WordStar/SuperCalc2
+archives, applications image and logs into Git-ignored `build-local/`.
+Updated the installer and operator documentation to use that directory.
+Verified file hashes during the move and reran both QEMU save and cold
+reopen tests from the new location. The applications image hash matched.
+
+### WordStar VT102 profile
+
+The private WordStar 3.30 image already selects the DEC VT-100 driver.
+`tools/z80_office.py` now generates
+`build-local/z80-office/verified/wordstar/CPM.INI` with VT102 at 80×24 and
+B: mapped to `/DISKS/OFFICE.DSK`. The documented installation uses a
+separate FAT filename for the private applications image.
+
+Reran `tools/z80_office.py` with the two local archives and kit
+`p10-11f69cbcb05e`. The CCP reported VT102 80×24 on both boots, and
+WordStar reported DEC VT-100. QEMU exercised Ctrl+S cursor movement,
+insertion, Ctrl+G deletion, save and cold reopen. cpmtools verified the
+edited text byte for byte. SuperCalc2 also passed its save and cold-reopen
+checks. The private applications image hash matched the previous image,
+and the generated configuration remains Git-ignored. Physical Pi display
+and keyboard checks for WordStar are pending.
+
+### SuperCalc2 VT102 at 80×24
+
+Ran SuperCalc2 INSTALL on a scratch copy to confirm that the 1.00 screen
+width setting changes one byte of SC2.COM from 132 to 80. That setting
+alone still sent DEC's 132-column startup command. The private installer
+now verifies the archived DEC terminal profile before setting the width
+and changing its startup command to select 80 columns. The application
+already uses 24 rows.
+
+QEMU confirmed VT102 80×24, the 80-column startup sequence, the A–H
+worksheet headings, calculation, save and cold reopen. The WordStar
+regression also passed. Logs are in `build-local/z80-office/vt102-80/`.
+The updated private `verified/APPS.DSK` has SHA-256
+`d8fa55489fc1f0e5f154ba11ac094be298984c2690cf0f07e080bccee2a48258`.
+A bytewise comparison found exactly two changes, both in SC2.COM. The
+previous image is preserved as `verified/APPS-132.DSK`. No card was modified.
+
+## FEAT-06 — HDMI text color plan
+
+Added the plan to `docs/feature-plan.md` and linked it from the base
+roadmap and handoff. The plan specifies `TERM COLOR WHITE|AMBER|GREEN`,
+a `[console]` boot default in `CPM.INI`, framebuffer redraw and attribute
+semantics, and host, QEMU and Pi acceptance. `git diff --check` passed.
+This is a documentation change. Implementation and runtime tests are
+pending.
+
+### FEAT-06 implementation
+
+Added console color configuration, the numbered color service at BIOS
+`0x109`, and live selection through `TERM COLOR`. The display redraws
+using the current palette while retaining the existing terminal state.
+The Pi renderer uses the mailbox pixel order and the firmware swap
+flag. Release staging adds `color=WHITE`. Version 1 terminal kits still
+verify.
+
+`make -j6 test qemu-terminal qemu-native qemu-ccp` passed. QEMU compared
+normal text, bold, underline, reverse video, hidden text, black
+background and cursor pixels for all three palettes. It exercised RGB
+at 80×24 and BGR at 80×25. The snapshots in `build/terminal-*.ppm`
+matched the same glyph masks across palette switches. UART tested all
+three boot colors, invalid selections, duplicate configuration and
+color retention across each terminal personality without emitting
+palette escape sequences.
+
+`make release`, `make verify`, `make qemu-release`, `make qemu-storage`
+and `make qemu-z80` passed. The staged kit
+`cpm-arm-local-p10-052861354ff2-22bb0fd51898` switched to amber and
+restored the configured white after a cold boot. The release test also
+waits for ED's full quit prompt, including its trailing space.
+Physical HDMI display and serial-only acceptance on Raspberry Pi remain
+pending.
+
+### BUG-06 — Amber rendered light blue
+
+The preceding kit reproduced the report in QEMU on a blue-first
+framebuffer with the firmware boot hint `bcm2708_fb.fbswap=1`. Its
+amber sample was RGB (48, 150, 224). The Pi renderer now gives that hint
+precedence for Circle's legacy framebuffer allocation, uses the mailbox
+as a fallback, and supports the explicit `fborder=rgb` and
+`fborder=bgr` boot overrides.
+
+`make -j6 test qemu-terminal release` and `make verify` passed. The
+corrected firmware-hint and override cases both produced RGB
+(224, 150, 48). The staged kit is
+`cpm-arm-local-p10-75fea9bd795f-1191a47de95a`. The affected physical Pi
+still needs confirmation. No SD card was changed.
+
+### BUG-07 — MBASIC-80 filenames
+
+Logged the user's MBASIC-80 `SAVE "hello"` report in `docs/bugs.md` and
+added the reference comparison to the handoff. A small original COM
+probe called BDOS MAKE and CLOSE with the FCB name `hello   BAS`.
+QEMU on `p10-75fea9bd795f` and Digital Research CP/M 2.2 under CPMemu
+both wrote the same raw directory name. CP/M-ARM `DIR` showed the original
+case. Logs are `build/fcb-case-arm.log` and `build/fcb-case-cpm22.log`.
+`git diff --check` passed. The reported MBASIC edition remains to be
+tested. No filename behavior was changed.

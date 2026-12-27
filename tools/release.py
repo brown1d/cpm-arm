@@ -13,7 +13,7 @@ from pathlib import Path
 
 from basic import ARCHIVE as BASIC_ARCHIVE, FILES as BASIC_FILES, LICENSE as BASIC_LICENSE
 from basic import basic_files, check_source as check_basic_source
-from disks import GAMES_IMAGE, GAMES_TERMINAL_INI, TERMINAL_APPS, TERMINAL_INI
+from disks import GAMES_IMAGE, GAMES_TERMINAL_INI, TERMINAL_APPS, TERMINAL_COLOR_DEFAULT, TERMINAL_INI
 from disks import DEFAULT_APPS, DEVELOPMENT_APPS, SDK_FILES, DISKDEFS, DRIVES, IMAGE_BYTES, INI, NATIVE_SOURCES, NATIVE_TOOLS
 from disks import Z80_DEMOS, image_bytes, native_sources, record_data, seeds
 from games import FROTZ, FROTZ_SHA, GUIDE, NOTICES, STORIES, STORY_ROOT
@@ -27,7 +27,7 @@ APPS = (*DEFAULT_APPS, "ABITEST.ARM")
 PHASE09_APPS = ("HELLO.ARM", "THUMB.ARM", "BIOSTEST.ARM", "ABITEST.ARM", "ED.ARM", "PIP.ARM", "SYNC.ARM")
 DR_UTILITY_SET = "digital-research"
 NATIVE_TOOLCHAIN = 2
-TERMINAL_VERSION = 1
+TERMINAL_VERSION = 2
 Z80_VERSION = 1
 Z80_DOCS = {"docs/z80.md": "docs/z80.md", "notices/Z80EMU.txt": "cpm/z80core/NOTICE.txt"}
 RESIDENT_SERVICES = ("docs/monitor.md", "docs/network-plan.md", "cpm/monitor_abi.h", "cpm/aux_abi.h")
@@ -274,18 +274,20 @@ def verify_contents(root):
     z80 = info.get("z80")
     require(z80 is None or (type(z80) is int and z80 == Z80_VERSION), "invalid Z80 version")
     require(resident is None or (type(resident) is int and resident == 1), "invalid resident services version")
-    require(terminal is None or (type(terminal) is int and terminal == TERMINAL_VERSION),
+    require(terminal is None or (type(terminal) is int and terminal in (1, TERMINAL_VERSION)),
             "invalid terminal version")
-    require(games is None or (terminal == TERMINAL_VERSION and isinstance(games, dict) and
+    require(games is None or (terminal in (1, TERMINAL_VERSION) and isinstance(games, dict) and
             set(games) == {"frotz"} and isinstance(games["frotz"], str) and
             re.fullmatch(r"[0-9a-f]{64}", games["frotz"])), "invalid Games metadata")
     for package, expected in ((editor, EDITOR_NAMES), (basic, set(BASIC_FILES))):
-        require(package is None or (terminal == TERMINAL_VERSION and isinstance(package, dict) and
+        require(package is None or (terminal in (1, TERMINAL_VERSION) and isinstance(package, dict) and
                 set(package) == expected and all(isinstance(fields, list) and len(fields) == 2 and
                 type(fields[0]) is int and 0 < fields[0] <= IMAGE_BYTES and isinstance(fields[1], str) and
                 re.fullmatch(r"[0-9a-f]{64}", fields[1]) for fields in package.values())),
                 "invalid B: add-on metadata")
     ini = GAMES_TERMINAL_INI if games else TERMINAL_INI if terminal else INI
+    if terminal == 1:
+        ini = ini.removesuffix(TERMINAL_COLOR_DEFAULT)
     require((root / "SD" / "CPM.INI").read_bytes() == ini.encode("ascii"), "incorrect CPM.INI")
     if terminal:
         names = (*names, *TERMINAL_APPS)
@@ -368,7 +370,7 @@ def verify_release(root):
     info = json.loads((root / "BUILD.json").read_text(encoding="ascii"))
     require(isinstance(info, dict), "invalid release metadata")
     expected = KIT_FILES | {"SHA256SUMS"}
-    if info.get("terminal") == TERMINAL_VERSION:
+    if info.get("terminal") in (1, TERMINAL_VERSION):
         expected |= set(TERMINAL_KIT_DOCS)
     if info.get("native_toolchain") in (1, NATIVE_TOOLCHAIN):
         expected |= set(NATIVE_KIT_DOCS)

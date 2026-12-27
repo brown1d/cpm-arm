@@ -67,6 +67,9 @@ def main(argument):
                 send(b"TERM ADM3A\r", b"ADM3A 80x25")
                 send(b"TERMTEST\r", b"TERMTEST PASS")
                 send(b"TERM VT102\r", b"VT102 80x25")
+                if info["terminal"] >= 2:
+                    send(b"TERM\r", b"Color WHITE")
+                    send(b"TERM COLOR AMBER\r", b"\r\nAMBER\r\n")
             if microemacs:
                 edit_release(proc, selector, transcript)
             if basic:
@@ -110,7 +113,7 @@ def main(argument):
                     send(b"ED C:EMTEST.TXT\r", b": *", b": *")
                     send(b"A\r", b"\r\n", b": *")
                     send(b"T\r", RELEASE_TEXT, b": *")
-                    send(b"Q\r", b"Q-(Y/N)?", b"Q-(Y/N)?")
+                    send(b"Q\r", b"Q-(Y/N)?", b"Q-(Y/N)? ")
                     send(b"Y", CCP_PROMPT)
             send(b"PIP D:NOTE.TXT=C:NOTE.TXT\r",
                  CCP_PROMPT if digital_research else b"PIP: copied and synced")
@@ -135,6 +138,8 @@ def main(argument):
             require(transcript.count(BOOT_END) == 1, "unexpected reset before cold boot")
 
         def cold(proc, selector, transcript):
+            if info.get("terminal", 0) >= 2:
+                ask(proc, selector, transcript, b"TERM COLOR\r", b"\r\nWHITE\r\n")
             if info.get("z80"):
                 ask(proc, selector, transcript, b"ZHELLO.COM\r", b"Hello from CP/M-80\r\n")
             if basic:

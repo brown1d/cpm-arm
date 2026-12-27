@@ -98,3 +98,51 @@ Closed at the user's request based on their observation with FEAT-01. The 100-ta
 **Expected behavior:** `HELP` displays one command per line and shows concrete examples where arguments are required. `NET CONFIG` follows the same format for network and auxiliary settings. Help lines fit a 40-column display.
 
 **Fix:** Reformatted both listings. Examples include `IMAGES SD:/DISKS`, `MEM 00400100 20`, and `AUX TCP CONNECT 192.0.2.10 7000`.
+
+## BUG-06 — Amber appears light blue on HDMI
+
+**Reported behavior:** Amber appears light blue. Board, firmware and
+display details were unreported.
+
+**Fix:** Give the Pi legacy framebuffer hint precedence over the
+mailbox pixel-order response. The previous kernel reproduced the swapped
+red and blue channels in QEMU with the legacy hint on a blue-first
+framebuffer. Confirm amber on the affected Pi with the new kernel.
+[Framebuffer channel order](terminal.md#framebuffer-channel-order)
+
+## BUG-07 — MBASIC-80 SAVE creates mixed-case filenames
+
+**Status:** Open.
+
+**Reported behavior:** Run Microsoft BASIC-80 as a CP/M-80 `.COM` under
+FEAT-05, enter a new BASIC program, then run `SAVE "hello"`. The resulting
+directory entry is `hello.BAS`. The report did not identify the BASIC
+version, drive, user area or system build.
+
+**Expected behavior:** A save under the name `hello` should create a
+conventional uppercase `HELLO.BAS` that can be accessed from the native
+CCP and reopened from BASIC.
+
+**Reference behavior:** Digital Research documents uppercase FCB names
+and the CCP's conversion of command-line filenames to uppercase. BDOS
+file calls use the FCB supplied by the application. An original COM
+probe passed a lowercase stem to BDOS MAKE and CLOSE. Both CP/M-ARM
+under QEMU and Digital Research CP/M 2.2 under CPMemu stored
+`hello   BAS` in the raw directory. CP/M-ARM's `DIR` displayed that case.
+This isolates the directory behavior from the listing and host import
+tools. The MBASIC-80 edition from the report still needs a reference run
+to determine its filename parsing behavior.
+[Digital Research FCB and CCP conventions](https://deramp.com/downloads/mfe_archive/040-Software/Digital%20Research/CPM2-2/Manuals/CPM%2022%20Manual%20searchable.pdf#page=145)
+
+### Reproduction and acceptance
+
+1. With the reported MBASIC-80 edition on a writable scratch image, enter
+   `10 PRINT "HELLO"` and `SAVE "hello"`, then quit with `SYSTEM`.
+   Check `DIR` and the raw directory entry. Run the same edition and
+   commands on CP/M 2.2.
+2. Decide where to enforce uppercase based on the reference test. Treat
+   any normalization in the CP/M-ARM BDOS bridge as an explicit filename
+   policy. Preserve FCB attribute bits and define collision handling for
+   existing mixed-case entries before changing shared file operations.
+3. Verify the resulting file is discoverable and can be loaded from BASIC,
+   and that the save preserves existing programs on the same drive.

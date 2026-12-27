@@ -64,6 +64,7 @@ public:
                 ? "CONSOLE grid exceeds display; using 80x25\n"
                 : "CONSOLE framebuffer too small for 80x25\n";
         }
+        cpm_terminal_select_color(&terminal, config.color);
         keyboardFlags = cpm_terminal_key_flags(&terminal);
         display.Refresh(terminal, timer.GetTicks());
         return warning;
@@ -185,6 +186,13 @@ public:
             }
             console.display.Refresh(terminal, console.timer.GetTicks());
             return 0;
+        case CPM_TERM_COLOR:
+            if (p1 != CPM_TERM_COLOR_VERSION) return CPM_TERM_ERROR;
+            if (p2) {
+                if (!cpm_terminal_select_color(&terminal, p2)) return CPM_TERM_ERROR;
+                console.display.Refresh(terminal, console.timer.GetTicks());
+            }
+            return terminal.color;
         case CPM_TERM_CELL:
             if (p1 >= terminal.rows || p2 >= terminal.columns) return CPM_TERM_ERROR;
             return terminal.cells[p1][p2].glyph | (terminal.cells[p1][p2].attributes << 16);

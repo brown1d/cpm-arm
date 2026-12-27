@@ -232,7 +232,7 @@ uintptr_t cpm_bios_call(unsigned function, uintptr_t p1, uintptr_t p2)
             return CPM_ARM_DRIVE_UNAVAILABLE;
         return disks->read_only_mask & (1u << p1) ?
                CPM_ARM_DRIVE_READ_ONLY : CPM_ARM_DRIVE_WRITABLE;
-    case CPM_TERM_INFO: case CPM_TERM_SET: case CPM_TERM_CELL: case CPM_TERM_CURSOR:
+    case CPM_TERM_INFO: case CPM_TERM_SET: case CPM_TERM_CELL: case CPM_TERM_CURSOR: case CPM_TERM_COLOR:
     case CPM_TERM_RAW: case CPM_TERM_POLL: case CPM_TERM_CLOCK: case CPM_MONITOR_IO:
         return cpm_console_control(function, p1, p2);
     case 26: return p2 ? UINT32_MAX : cpm_clock_bios(p1); /* CP/M Plus TIME */

@@ -27,7 +27,10 @@ SIMH = """diskdef office-simh
 end
 """
 ARCHIVES = ("ws33", "supercalc")
-NOTE = b"FEAT-05 WORDSTAR QEMU"
+NOTE = b"FEAT-05 WORDSTAR QEMU!"
+OFFICE_IMAGE = "OFFICE.DSK"
+VT102 = b"VT102 80x24"
+WORDSTAR_TERMINAL = b"DEC VT-100"
 WORDSTAR = b"MicroPro WordStar  Release 3.30"
 SUPERCALC = b'for HELP or "return" to start.'
 FORMULA_RESULT = b"        2        3        5"
@@ -36,6 +39,21 @@ PROMPT = b"\r\nB>"
 
 def cpmt(tool, fmt, *args, work):
     return subprocess.check_output([tool, "-f", fmt, *args], cwd=work)
+
+
+def configure_supercalc(path):
+    """Set the archived SC2 1.00 DEC terminal profile to 80 columns."""
+    image = bytearray(path.read_bytes())
+    require(image[0x80:0x8e] == b"DEC     VT-100" and
+            image[0xa6:0xa8] == bytes((24, 132)) and
+            image[0x169:0x175] == b"\x05\x1b[?3h\x05\x1b[?3l",
+            "SC2.COM does not match the supported DEC VT-100 terminal profile")
+
+    # SuperCalc2 INSTALL writes this width byte. The DEC profile also sends a
+    # separate startup sequence, so configure it to select 80 columns on UART.
+    image[0xa7] = 80
+    image[0x16e] = ord("l")
+    path.write_bytes(image)
 
 
 def stage(root, work, sources):
@@ -57,6 +75,8 @@ def stage(root, work, sources):
         extracted = work / name
         extracted.mkdir()
         cpmt("cpmcp", "office-simh", raw, "0:*", extracted, work=work)
+        if name == "supercalc":
+            configure_supercalc(extracted / "sc2.com")
         files = sorted(extracted.iterdir())
         require(files, f"no user 0 files in {name}")
         for file in files:
@@ -87,20 +107,38 @@ def step(proc, selector, transcript, keys, expected, timeout=12):
         raise ValueError(f"expected {expected!r} after {keys!r}: {transcript[start:][-400:]!r}")
 
 
+def start_supercalc(send, transcript):
+    start = len(transcript)
+    send(b"SC2\r", SUPERCALC)
+    startup = transcript[start:]
+    require(b"\x1b[?3l" in startup and b"\x1b[?3h" not in startup,
+            "SuperCalc2 did not select 80-column terminal mode")
+    start = len(transcript)
+    send(b"\r", b"Last Col/Row")
+    screen = transcript[start:]
+    require(b"|   G   ||   H   |" in screen and b"|   I   |" not in screen,
+            "SuperCalc2 did not draw the 80-column worksheet")
+
+
 def warm(proc, selector, transcript):
     def send(keys, expected):
         step(proc, selector, transcript, keys, expected)
 
+    send(b"TERM\r", VT102)
     send(b"B:\r", PROMPT)
-    send(b"WS\r", WORDSTAR)
+    start = len(transcript)
+    send(b"WS\r", WORDSTAR_TERMINAL)
+    require(WORDSTAR in transcript[start:], "WordStar 3.30 banner missing")
     send(b"N", b"Name of file to edit?")
     send(b"OFFICE.TXT\r", b"INSERT ON")
-    send(NOTE + b"\r", NOTE)
+    draft = NOTE[:-1] + b"X"
+    send(draft, draft)
+    # Ctrl-S moves left, and Ctrl-G deletes the stray character on the right.
+    send(b"\x13!\x07\r", b"FL=2")
     send(b"\x0bX", PROMPT)
     send(b"TYPE OFFICE.TXT\r", PROMPT)
     require(NOTE in transcript[transcript.rfind(b"TYPE OFFICE.TXT"):], "WordStar saved text missing")
-    send(b"SC2\r", SUPERCALC)
-    send(b"\r", b"Last Col/Row")
+    start_supercalc(send, transcript)
     send(b"2\r", b"Form=2")
     send(b"3\r", b"Form=3")
     send(b"+A1+B1\r", FORMULA_RESULT)
@@ -117,13 +155,15 @@ def cold(proc, selector, transcript):
     def send(keys, expected):
         step(proc, selector, transcript, keys, expected)
 
+    send(b"TERM\r", VT102)
     send(b"B:\r", PROMPT)
-    send(b"WS\r", WORDSTAR)
+    start = len(transcript)
+    send(b"WS\r", WORDSTAR_TERMINAL)
+    require(WORDSTAR in transcript[start:], "WordStar 3.30 banner missing")
     send(b"N", b"Name of file to edit?")
     send(b"OFFICE.TXT\r", NOTE)
     send(b"\x0bX", PROMPT)
-    send(b"SC2\r", SUPERCALC)
-    send(b"\r", b"Last Col/Row")
+    start_supercalc(send, transcript)
     send(b"/L", b"Enter File Name")
     send(b"OFFICE\r", b"C(onsolidate)")
     send(b"A", FORMULA_RESULT)
@@ -148,19 +188,21 @@ def main():
         work = Path(directory).resolve()
         apps = stage(root, work, (args.wordstar, args.supercalc))
         config = work / "CPM.INI"
-        config.write_text((sd / "CPM.INI").read_text().replace("columns=80", "columns=132")
-                          .replace("rows=25", "rows=24"), encoding="ascii")
-        images = {name: sd / "DISKS" / name for name in DRIVES.values()}
+        settings = (sd / "CPM.INI").read_text(encoding="ascii")
+        settings = settings.replace("rows=25", "rows=24")
+        settings = settings.replace(f"B=/DISKS/{DRIVES['B']}", f"B=/DISKS/{OFFICE_IMAGE}")
+        config.write_text(settings, encoding="ascii")
+        images = {name: sd / "DISKS" / name for drive, name in DRIVES.items() if drive != "B"}
         if info.get("games"):
             images[GAMES_IMAGE] = sd / "DISKS" / GAMES_IMAGE
-        images[DRIVES["B"]] = apps
+        images[OFFICE_IMAGE] = apps
         scratch = work / "scratch.img"
         make_card(scratch, images, config=config)
         for dialogue, log in ((warm, "office-uart.log"), (cold, "office-cold-uart.log")):
             regression("ccp", card=scratch, dialogue=dialogue, log=args.output.parent / log,
                        kernel=sd / IMAGE, identifier=info["build_id"])
         saved = work / "saved.dsk"
-        mtools("mcopy", "-i", scratch, f"::/DISKS/{DRIVES['B']}", saved)
+        mtools("mcopy", "-i", scratch, f"::/DISKS/{OFFICE_IMAGE}", saved)
         note = work / "note.txt"
         sheet = work / "sheet.cal"
         cpmt("cpmcp", "cpm-arm", saved, "0:OFFICE.TXT", note, work=work)
@@ -169,6 +211,7 @@ def main():
                 "independent WordStar record comparison failed")
         require(sheet.stat().st_size > 0, "SuperCalc worksheet is empty")
         publish(args.output, apps.read_bytes())
+        publish(args.output.parent / "wordstar" / "CPM.INI", config.read_bytes())
         print(f"PASS WordStar and SuperCalc2 save and cold reopen. Staged {args.output}")
         print(f"Private B: SHA-256 {digest(args.output)}")
 

@@ -17,11 +17,11 @@ enum {
     TERM_MIN_ROWS = 12, TERM_MAX_ROWS = 40,
     TERM_REPLY_CAPACITY = 64, TERM_MAX_PARAMS = 8, TERM_MAX_SEQUENCE = 64,
     TERM_CFG_MODE = 1, TERM_CFG_COLUMNS = 2, TERM_CFG_ROWS = 4, TERM_CFG_UNKNOWN = 8,
-    TERM_CFG_UART = 16
+    TERM_CFG_UART = 16, TERM_CFG_COLOR = 32
 };
 
 typedef struct {
-    uint8_t mode, columns, rows, warnings, uart_transfer;
+    uint8_t mode, columns, rows, warnings, uart_transfer, color;
 } cpm_terminal_config;
 
 typedef struct {
@@ -41,7 +41,7 @@ typedef struct {
     cpm_terminal_saved saved;
     uint16_t params[TERM_MAX_PARAMS];
     unsigned sequence, count, bell;
-    uint8_t mode, columns, rows, x, y, top, bottom, attributes;
+    uint8_t mode, columns, rows, color, x, y, top, bottom, attributes;
     uint8_t state, intermediate, prefix, address_row, g0, g1;
     uint8_t reply[TERM_REPLY_CAPACITY], reply_head, reply_size;
     bool shift, wrap, wrap_pending, origin, insert, newline, reverse;
@@ -64,6 +64,7 @@ unsigned cpm_terminal_mode(const char *, size_t);
 void cpm_terminal_config_line(cpm_terminal_config *, const char *, const char *, unsigned *);
 bool cpm_terminal_init(cpm_terminal *, unsigned mode, unsigned columns, unsigned rows);
 bool cpm_terminal_select(cpm_terminal *, unsigned mode);
+bool cpm_terminal_select_color(cpm_terminal *, unsigned color);
 void cpm_terminal_feed(cpm_terminal *, unsigned char);
 void cpm_terminal_redraw(cpm_terminal *);
 int cpm_terminal_reply(cpm_terminal *);

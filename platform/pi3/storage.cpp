@@ -88,6 +88,8 @@ void PiStorage::Initialize(bool read_only)
         Report("CONSOLE invalid rows; using 25\n");
     if (console.warnings & TERM_CFG_UART)
         Report("CONSOLE invalid or duplicate uart setting; using console\n");
+    if (console.warnings & TERM_CFG_COLOR)
+        Report("CONSOLE invalid or duplicate color; using WHITE\n");
     if (console.warnings & TERM_CFG_UNKNOWN)
         Report("CONSOLE unknown or malformed setting\n");
     if (opened != CPM_DISK_OK) {
