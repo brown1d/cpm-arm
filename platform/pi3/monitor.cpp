@@ -8,6 +8,7 @@
 #include "../../cpm/session.h"
 #include "../../cpm/clock.h"
 #include "../../cpm/monitor_abi.h"
+#include "../../cpm/z80_guest.h"
 #include <circle/devicenameservice.h>
 #include <circle/string.h>
 #include <circle/sched/scheduler.h>
@@ -145,12 +146,30 @@ void Loop()
         while (*line == ' ') ++line;
         if (!*line) continue;
         if (!strcasecmp(line, "HELP")) {
-            Print("HELP STATUS REGS MEM DISKS VOLUMES IMAGES TIME SYNC CONT BOOT\r\n"
-                  "BREAK ON or BREAK OFF (Ctrl+Alt+Pause)\r\n"
-                  "ATTACH B: SD:/DISKS/FILE.DSK   SWAP B: USB:/FILE.DSK\r\n"
-                  "DETACH B:   EJECT USB:   NET CONFIG   NET STATUS   AUX STATUS\r\n");
+            Print("Monitor commands\r\n"
+                  "HELP                  Show commands\r\n"
+                  "STATUS                Show stop state\r\n"
+                  "REGS                  Show registers\r\n"
+                  "MEM 00400100 20       Read TPA (hex)\r\n"
+                  "DISKS                 List CP/M drives\r\n"
+                  "VOLUMES               List FAT volumes\r\n"
+                  "IMAGES SD:/DISKS      List disk images\r\n"
+                  "ATTACH C: USB:/USER.DSK\r\n"
+                  "SWAP B: SD:/DISKS/OTHER.DSK\r\n"
+                  "DETACH B:\r\n"
+                  "EJECT USB:\r\n"
+                  "TIME                  Show UTC clock\r\n"
+                  "SYNC                  Flush disks\r\n"
+                  "BREAK ON              Enable chord\r\n"
+                  "BREAK OFF             Disable chord\r\n"
+                  "CONT                  Continue\r\n"
+                  "BOOT                  Return to CCP\r\n"
+                  "NET STATUS            Show network\r\n"
+                  "NET CONFIG            Show settings\r\n"
+                  "AUX STATUS            Show routing\r\n");
         } else if (!strcasecmp(line, "STATUS") || !strcasecmp(line, "REGS")) {
-            if (!paused) Print("CCP idle boundary; no interrupted register frame\r\n");
+            if (paused && cpm_z80_active()) Print("Z80 paused at a service boundary\r\n");
+            else if (!paused) Print("CCP idle boundary; no interrupted register frame\r\n");
             else {
                 CString text;
                 for (unsigned i = 0; i < 16; ++i) {
@@ -260,10 +279,18 @@ void MonitorKeys(unsigned char mods, const unsigned char keys[6])
     if ((mods & 0x11) && (mods & 0x44)) {
         for (unsigned i = 0; i < 6; ++i) down |= keys[i] == 0x48;
     }
-    if (down && !held && !cpm_monitor_pending && break_enabled && !paused && cpm_native_running()) cpm_monitor_pending = 1;
+    if (down && !held && !cpm_monitor_pending && break_enabled && !paused &&
+        (cpm_native_running() || cpm_z80_active())) cpm_monitor_pending = 1;
     held = down;
 }
 
+
+extern "C" void cpm_z80_service()
+{
+    if (cpm_monitor_pending) cpm_monitor_paused();
+    else if (network && network->WantsBackground()) CScheduler::Get()->Yield();
+    cpm_console_physical_status(); // Poll USB and cache input for the guest.
+}
 
 void MonitorTick()
 {

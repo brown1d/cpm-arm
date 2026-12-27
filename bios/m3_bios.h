@@ -8,6 +8,8 @@
 extern "C" {
 #endif
 
+int cpm_bios_copy_allocation(unsigned drive, uint8_t *out, size_t size);
+int cpm_bios_read_record(unsigned drive, unsigned track, unsigned sector, uint8_t *out);
 int cpm_bios_in_tpa(uintptr_t address, size_t bytes);
 void cpm_bios_bind_aux_ready(int (*ready)(void *));
 void cpm_bios_aux_endpoint(unsigned endpoint);

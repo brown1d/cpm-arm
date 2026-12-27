@@ -11,6 +11,7 @@ from qemu import CCP_PROMPT, qemu_command, regression, verify_boot
 from qemu_microemacs import send
 from qemu_keyboard import Qmp, read_uart
 from qemu_storage import make_card, mtools
+from qemu_z80 import monitor_files
 
 PROMPT = b"MON> "
 
@@ -99,13 +100,28 @@ def usb_check(work, card, fixture):
                 pause()
                 type_line("REGS", PROMPT, b"R4=12345678")
                 type_line("BOOT", CCP_PROMPT)
+            type_line("ZSPIN", b"Z80 CPU SPIN")
+            pause()
+            type_line("REGS", PROMPT, b"Z80 paused at a service boundary")
+            type_line("CONT", b"\r\n")
+            pause()
+            type_line("BOOT", CCP_PROMPT)
+            type_line("ZWAIT", b"Z80 WAITING")
+            pause()
+            type_line("REGS", PROMPT, b"Z80 paused at a service boundary")
+            type_line("CONT", b"\r\n")
+            start = len(transcript)
+            key("x")
+            if b"Z80 INPUT OK" not in wait(CCP_PROMPT, start):
+                raise ValueError("Z80 input failed after monitor CONT")
+            type_line("DIR", CCP_PROMPT, b"ZWAIT")
             type_line("SPIN REQUEST", PROMPT, b"resident monitor (paused)")
             type_line("BOOT", CCP_PROMPT)
         finally:
             proc.terminate()
             proc.wait(timeout=5)
             Path("build/monitor-usb-uart.log").write_bytes(transcript)
-    print("PASS QEMU USB FAT32 attach/eject and ARM/Thumb interrupt and continue")
+    print("PASS QEMU USB FAT32 attach/eject and ARM/Thumb/Z80 break and continue")
 
 
 def main():
@@ -114,7 +130,7 @@ def main():
         work = Path(tmp)
         system = work / DRIVES["A"]
         applications = {"SPIN.ARM": "spin", "THSPIN.ARM": "thumbspin", "NETPROBE.ARM": "netprobe"}
-        system.write_bytes(image_bytes({**seeds("A"), **{
+        system.write_bytes(image_bytes({**seeds("A"), **monitor_files(), **{
             name: Path(f"build/monitor/{src}.ARM").read_bytes() for name, src in applications.items()
         }}))
         images[DRIVES["A"]] = system
@@ -132,9 +148,20 @@ def main():
                 result = send(proc, selector, transcript, command + b"\r", prompt)
                 if expected not in result:
                     raise ValueError(f"{command!r} expected {expected!r}, got {result!r}")
+                return result
 
             run(b"NETPROBE", b"CP/M CLOCK PASS", CCP_PROMPT)
             run(b"MON", b"CP/M resident monitor")
+            for command, examples in (
+                (b"HELP", (b"MEM 00400100 20", b"IMAGES SD:/DISKS", b"ATTACH C: USB:/USER.DSK",
+                           b"SWAP B: SD:/DISKS/OTHER.DSK", b"DETACH B:", b"EJECT USB:")),
+                (b"NET CONFIG", (b"NET SET ip 192.0.2.40", b"NET SET ntp_server time.example.net",
+                                 b"NET SET ssid \"Workshop Network\"", b"AUX TCP CONNECT 192.0.2.10 7000")),
+            ):
+                listing = run(command, examples[0]).splitlines()
+                command_columns = [line.split(b"  ", 1)[0] for line in listing]
+                if any(item not in command_columns for item in examples) or any(len(line) >= 40 for line in listing):
+                    raise ValueError(f"{command!r} examples not on separate narrow lines: {listing!r}")
             run(b"DISKS", b"B: SD:/DISKS/APPS.DSK RW")
             run(b"NET STATUS", b"NET ethernet dhcp")
             run(b"AUX STATUS", b"CTS=0 RTS=0")

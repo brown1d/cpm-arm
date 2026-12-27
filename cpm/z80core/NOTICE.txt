@@ -1,0 +1,16 @@
+CP/M-ARM CPU interpreter derived from z80emu by Lin Ke-Fong.
+https://github.com/anotherlin/z80emu/tree/1c418fa0d719abab9273131113defbe276101d95
+
+The imported source and generated tables retain their individual attribution
+and permission text. The upstream files state "This code is free, do whatever
+you want with it." The accompanying README.txt describes the original core.
+
+CP/M-ARM supplies new memory and port callbacks in z80user.h, traps execution
+at instruction boundaries, catches HALT, bounds prefix-only streams and
+enables the existing self-modifying-code support. Whitespace was normalized
+on import. maketables.c is the upstream table generator. The guest bridge,
+console, BIOS and BDOS use CP/M-ARM's own code and services.
+
+The optional ZEXDOC and ZEXALL inputs from the upstream testfiles directory
+are Frank D. Cringle's GPL-2.0-or-later exercisers. The offline build and the
+release kit use original CP/M-ARM tests and do not bundle those exercisers.

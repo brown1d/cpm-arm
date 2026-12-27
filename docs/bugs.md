@@ -5,6 +5,10 @@ Track observed defects separately from the [feature roadmap](feature-plan.md) an
 | ID | Summary | Status | Proposed priority |
 |---|---|---|---|
 | BUG-01 | ENTER repeats continuously after release until another key is pressed | Closed — user reports it appears resolved with FEAT-01 | High |
+| [BUG-02](#bug-02--monitor-break-chord-does-not-open-the-monitor) | Ctrl+Alt+Pause works in BASIC but does not open the monitor at the CCP prompt | Open | |
+| [BUG-03](#bug-03--intermittent-monitor-entry) | The resident monitor appears intermittently | Open | |
+| [BUG-04](#bug-04--images-and-mem-are-reported-as-unknown) | `IMAGES` and `MEM` are reported as unknown monitor commands | Open | |
+| [BUG-05](#bug-05--monitor-command-list-is-hard-to-read) | Monitor help crowds commands onto shared lines | Fix implemented | |
 
 ## BUG-01 — Stuck ENTER key repeat
 
@@ -42,3 +46,55 @@ Run `make test-keyboard` for the fault injection and `make qemu-keyboard` for em
 Closed at the user's request based on their observation with FEAT-01. The 100-tap hardware procedure above remains available if the symptom returns.
 
 **On an older build:** If another key stops the repetition, record that in the Pi transcript. If USB input stops entirely, try reconnecting the keyboard and continue over serial if available.
+
+## BUG-02 — Monitor break chord does not open the monitor
+
+**Reported behavior:** With `BREAK ON` enabled, Ctrl+Alt+Pause opens the resident monitor from BASIC. At the idle CCP prompt, the same chord leaves the CCP at its prompt.
+
+**Expected behavior:** With `BREAK ON` enabled, Ctrl+Alt+Pause opens `MON>` from the idle CCP prompt without typing `MON`. `CONT` returns to the same CCP drive and user area when no operation requires a reset. From BASIC, the chord continues to suspend the program, and `CONT` resumes the BASIC session. `BREAK OFF` disables the chord in both contexts. [Monitor commands](monitor.md)
+
+**Current workaround:** Type `MON` at the CCP prompt.
+
+**Environment:** The build ID, Pi model and USB keyboard model were not provided.
+
+### CCP shortcut reproduction and acceptance
+
+1. At the CCP prompt, enter `MON` and `BREAK ON`. Verify that the monitor reports `Break enabled`, then enter `CONT`.
+2. At the idle CCP prompt, press Ctrl+Alt+Pause. Verify that `MON>` opens and that `CONT` returns to the same CCP drive and user area. Repeat with `BREAK OFF` and verify that the chord leaves the CCP at its prompt.
+3. Launch BASIC, enable the chord, and verify that Ctrl+Alt+Pause opens `MON>` and `CONT` returns to the same BASIC session. Keep the native ARM and Thumb pause and resume tests in `make qemu-monitor`.
+
+## BUG-03 — Intermittent monitor entry
+
+**Reported behavior:** The resident monitor does not always appear when invoked.
+
+**Expected behavior:** The `MON` command and supported break requests consistently display one `MON>` prompt when the system reaches a safe point. `CONT` returns to the caller when no reset is required.
+
+**Scope:** The report does not identify the entry method, foreground program, console, affected build, or failure frequency. The idle CCP keyboard shortcut is tracked separately in [BUG-02](#bug-02--monitor-break-chord-does-not-open-the-monitor).
+
+### Reproduction and acceptance
+
+1. Repeat `MON` and `CONT` from the CCP. Separately, with `BREAK ON`, repeat Ctrl+Alt+Pause and `CONT` from BASIC or another running native program.
+2. Record successful and missed entries separately for each method, including the build ID, Pi and keyboard models, console in use, and whether the foreground program continued running or stopped without displaying a prompt.
+3. Verify reliable entry and return on the affected path. Compare the hardware results with `make qemu-monitor`.
+
+## BUG-04 — IMAGES and MEM are reported as unknown
+
+**Reported behavior:** At `MON>`, `IMAGES` and `MEM` report `Unknown monitor command`. The report does not specify the arguments, build ID, or hardware.
+
+**Expected behavior:** Both commands are listed in `HELP`. Bare commands should show their usage. Commands with valid arguments should list disk images or display the requested memory bytes. Malformed arguments should produce a command-specific diagnostic.
+
+**Source finding:** The dispatcher matches `IMAGES ` and `MEM ` with a required trailing space, and the input loop strips trailing spaces. Bare commands therefore reach the unknown-command fallback. Whether commands with arguments also failed in the reported session is unconfirmed.
+
+### Reproduction and acceptance
+
+1. From the CCP, enter `MON`, then enter `IMAGES` and `MEM` without arguments. Verify that each command shows its usage.
+2. Enter `IMAGES SD:/DISKS` to list images and `MEM 00400100 20` to display 32 bytes from the TPA. Verify that both commands work and that invalid paths or out-of-range addresses produce their existing diagnostics.
+3. Add these cases to `make qemu-monitor` and check the same commands on the affected Pi.
+
+## BUG-05 — Monitor command list is hard to read
+
+**Reported behavior:** The monitor command list is unclear when several commands share a line.
+
+**Expected behavior:** `HELP` displays one command per line and shows concrete examples where arguments are required. `NET CONFIG` follows the same format for network and auxiliary settings. Help lines fit a 40-column display.
+
+**Fix:** Reformatted both listings. Examples include `IMAGES SD:/DISKS`, `MEM 00400100 20`, and `AUX TCP CONNECT 192.0.2.10 7000`.

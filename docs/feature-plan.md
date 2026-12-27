@@ -61,7 +61,7 @@ A>TERM VT102
 ### Design and scope
 
 - Keep monitor code, saved context, stack and buffers outside the TPA. Reuse a single resident context/exception mechanism with [phase 16 DDT-ARM](native-tools-plan.md#16--ddt-arm-debugger-and-disassembler); the monitor is system administration and inspection, DDT is the transient debugger.
-- Define a physical USB keyboard chord (proposed default Ctrl+Alt+Break, with a configurable alternate) and an optional serial break mechanism. Detect the chord before terminal encoding, reserve it from application input, debounce it and keep Ctrl-C and ordinary terminal escape sequences unchanged. Audit Circle raw-key and UART break support; do not assume polling in CONIN alone can interrupt a CPU-bound program.
+- Use Ctrl+Alt+Pause as the USB monitor chord. With `BREAK ON`, it should open the monitor at the idle CCP prompt and suspend a running native program. With `BREAK OFF`, it should leave both contexts running. Detect and debounce the chord before terminal encoding and keep Ctrl-C and ordinary terminal escape sequences unchanged. [BUG-02 tracks CCP shortcut support](bugs.md#bug-02--monitor-break-chord-does-not-open-the-monitor).
 - Capture a true AArch32 interrupt/exception context (general registers, SP, LR, PC, CPSR and instruction state; save additional architectural state if enabled). The interrupt handler only records a request or captures context; enter the monitor on a dedicated stack at a verified safe point. Defer entry during non-reentrant BDOS/BIOS, FatFs, USB, cache or critical interrupt operations. Demonstrate break from a CPU-bound ARM and Thumb transient and distinguish pending, stopped and resumable states.
 - Provide a versioned, capability-discoverable CP/M-ARM service using BDOS 50 and the existing packed direct-BIOS block. Allocate non-conflicting extension function numbers after audit, validate lengths, pointers and return codes, and retain all existing historical functions. A native `MON.ARM` utility (proposed name) enters the monitor, displays its status and configures/enables/disables the break trigger; provide a C and assembly example. Allow a recovery path if the chosen key is unusable.
 - Supply a separate monitor prompt, status, help, register display, bounded memory examination and drive listing. Begin with read-only examination of validated mapped RAM, primarily the TPA; reject MMIO, invalid addresses and protected system regions by default. Memory writes, arbitrary execution, breakpoints and single-stepping are separate explicitly controlled debugger work. Save/restore the local terminal state and define serial redrawing behavior on exit.
@@ -95,6 +95,7 @@ handling and virtual CTS/RTS. [Network and auxiliary transport specification](ne
 
 - Verify UART, TCP and OFF routing with a TCP peer, including split reads, binary bytes, disconnect, connection refusal, changing routes at an idle CCP, and rejecting changes during an active transfer. Run PIP both ways and a Kermit round trip through the same selected stream. Confirm that AUX traffic never consumes console keystrokes or contains console diagnostics.
 - Host tests cover break configuration, request validation, monitor commands, bounds, safe-point/deferred entry, repeated breaks, unsafe resume rejection and transactional media changes including failed flush/open.
+- With `BREAK ON`, verify the USB chord at the idle CCP prompt and in BASIC. From the CCP, `CONT` should return to the same drive and user area when no reset is required. From BASIC, it should resume the existing session. Repeat with `BREAK OFF` and verify that the chord does not open the monitor.
 - QEMU tests trigger the monitor from the CCP, via the CP/M-call executable, while awaiting input, and during a CPU-bound ARM and Thumb transient. Verify restored registers, stack, flags and program output after continue; verify abort/warm boot returns to A> and subsequent commands work. Inject breaks during BDOS and disk activity and prove no reentrant disk operations.
 - Swap an SD-backed B: image for a different fixture through the monitor, return to CCP and show the new directory, then independently verify the old and new image contents with cpmtools. Test missing, invalid and read-only images and refusal to swap A: or continue with stale FCBs.
 - On the Pi, test configurable physical break keys, serial fallback if supported, CPU-bound interruption, monitor screen restoration and disk replacement without reboot; retain logs, register evidence and image comparisons.
@@ -143,6 +144,12 @@ standard CP/M Plus TIME semantics, and add monitor status, configuration
 and save commands. The Pi can connect an outbound TCP stream for CP/M
 auxiliary I/O. [Full specification and acceptance gates](network-plan.md)
 
+## FEAT-05 — CP/M-80 application compatibility
+
+Implemented direct launch of CP/M-80 `.COM` transients from the native CCP. A built-in
+Z80 interpreter translates classic BIOS and BDOS calls to the existing
+CP/M-ARM console and mounted drives. [Implementation plan](z80-plan.md)
+
 ## Sequencing and release gates
 
 | Feature | Dependencies | Initial deliverable |
@@ -151,6 +158,7 @@ auxiliary I/O. [Full specification and acceptance gates](network-plan.md)
 | FEAT-02 | Existing native loader, console, disk API | Resident context/safe-point mechanism, MON utility, SD image swaps |
 | FEAT-03 | Existing storage API; FEAT-02 for integrated operator workflow | Multiple FAT32 volumes, runtime discovery, image attach/eject |
 | FEAT-04 | Existing BIOS, storage and AUX services, with FEAT-02 for monitor controls | Background Ethernet and optional Wi-Fi, CP/M time, outbound AUX TCP |
+| FEAT-05 | Native CCP, BDOS/BIOS, terminal and monitor | Direct .COM launch and CP/M-80 application compatibility |
 
 FEAT-01 and the storage primitives for FEAT-03 can proceed independently. Coordinate FEAT-02 interrupt/context work with phase 16 before implementing either debugger hook. Test FEAT-03 end-to-end with FEAT-02. These features do not change or block the already defined phases 11–18 or historical reference comparisons.
 

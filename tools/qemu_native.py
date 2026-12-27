@@ -63,8 +63,8 @@ def dialogue(proc, selector, transcript):
         (b"NOCODE", b"Invalid ARM entry point"),
         (b"SHORT", b"Read error on program load"),
         (b"EXTRA", b"Insufficient memory or bad file header"),
-        (b"COMONLY", b"COMONLY?"),
-        (b"COMONLY.COM", b"Program load error"),
+        (b"COMONLY", b"Wrong architecture for Z80 COM"),
+        (b"COMONLY.COM", b"Wrong architecture for Z80 COM"),
     ):
         expect(text, error)
     expect(b"HELLO.ARM DAVID", b"Hello, DAVID\r\n")

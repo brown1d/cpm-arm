@@ -140,6 +140,8 @@ def build_id():
                                   "cpm/config.h", "cpm/session.c", "cpm/session.h",
                                   "cpm/arm_abi.h", "cpm/arm_image.h", "cpm/arm_image.c", "cpm/arm_debug.h", "cpm/arm_debug.c", "cpm/native.c", "cpm/native.h",
                                   "build/disks/disk_geometry.h")]
+    sources.extend(sorted(Path("cpm").glob("z80_guest.[ch]")))
+    sources.extend(sorted(Path("cpm/z80core").glob("*.[ch]")))
     sources.extend(patch for _, patch, _, _ in CIRCLE_PATCHES)
     sources.extend(patch for _, patch in M3_PATCHES)
     sources.extend(sorted((M3_OS / "dri-68k").glob("*.[ch]")))

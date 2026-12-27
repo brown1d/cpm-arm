@@ -33,9 +33,27 @@ Phases 14–18 ship SIZEARM, RELOC, resident DDT execution, CLIB and TinyCC. Run
 
 BUG-01 is closed at the user's request after they reported that the symptom appears resolved with FEAT-01. Run `make test-keyboard qemu-keyboard` for repeat and release coverage. The hardware reproduction procedure remains in the [bug register](bugs.md).
 
+BUG-02 remains open. The user reports that Ctrl+Alt+Pause works in BASIC with `BREAK ON` but leaves the idle CCP at its prompt. Extend the shortcut to the CCP and verify that `CONT` preserves the drive and user area. In the current build, type `MON` at the CCP. [BUG-02](bugs.md#bug-02--monitor-break-chord-does-not-open-the-monitor)
+
+BUG-03 tracks intermittent monitor entry. Compare repeated `MON` commands at the CCP with repeated break requests from a running native program to identify the affected path. [BUG-03](bugs.md#bug-03--intermittent-monitor-entry)
+
+BUG-04 tracks `IMAGES` and `MEM` falling through to the unknown-command message. The bare forms need usage messages. Check the documented forms with arguments on the affected build. [BUG-04](bugs.md#bug-04--images-and-mem-are-reported-as-unknown)
+
+BUG-05 reformats `HELP` and `NET CONFIG` as one command per line, with examples for commands that take arguments. The monitor regression checks that the examples fit a 40-column display. [BUG-05](bugs.md#bug-05--monitor-command-list-is-hard-to-read)
+
 ## Feature track
 
-FEAT-01 ships the configurable HDMI terminal and TERM. Run `make test-terminal qemu-terminal` for modeled-screen, USB, UART and framebuffer checks. Keep mode and geometry independent, and use the [terminal guide](terminal.md) for the pending Pi acceptance. FEAT-02 provides `MON`, Ctrl+Alt+Pause, and the native monitor control call. FEAT-03 adds runtime USB FAT32 and SD image mappings. FEAT-04 builds the background Ethernet stack, CP/M wall clock and AUX TCP route. The next checks are Pi 3B/3B+ USB and Ethernet acceptance, followed by optional WLAN firmware and supplicant integration. Addressing changes to an active Ethernet stack apply after a saved configuration and cold boot. [Monitor commands](monitor.md) · [Network configuration](network-plan.md)
+FEAT-01 ships the configurable HDMI terminal and TERM. Run `make test-terminal qemu-terminal` for modeled-screen, USB, UART and framebuffer checks. Keep mode and geometry independent, and use the [terminal guide](terminal.md) for the pending Pi acceptance. FEAT-02 provides `MON`, Ctrl+Alt+Pause, and the native monitor control call. FEAT-03 adds runtime USB FAT32 and SD image mappings. FEAT-04 builds the background Ethernet stack, CP/M wall clock and AUX TCP route. The user confirmed DHCP, NTP, PIP-to-PUNCH transfer to Netcat, saving updated settings to SD, and retaining those settings across a cold boot on hardware. The next hardware checks are TCP READER and USB media handling. Addressing changes to an active Ethernet stack apply after a saved configuration and cold boot. WLAN firmware and supplicant integration remain pending. [Hardware report](progress.md#feat-04--user-reported-hardware-results) · [Monitor commands](monitor.md) · [Network configuration](network-plan.md)
+
+FEAT-05 launches .COM files through an on-demand Z80 runner in the native
+CCP. The staged kit includes ZHELLO.COM. Run `make test-z80 qemu-z80
+qemu-monitor` for host, shared storage and monitor checks. The user reported
+that ZHELLO runs on Raspberry Pi. WordStar 3.30 and SuperCalc2 1.00 are
+[optional local installs](z80.md#optional-wordstar-and-supercalc2-installation).
+Both passed QEMU save and cold-reopen tests. Use the private B: disk from
+`build-local/z80-office/verified/APPS.DSK` on a spare card and record the same
+workflows on HDMI/USB and serial.
+[Z80 operator guide](z80.md) · [Reference and design](z80-plan.md)
 
 ## Add-on track
 
@@ -51,10 +69,10 @@ ADDON-02C ships native BASIC on B:. Check `make check-basic qemu-basic` and the 
 
 ## Disk and program architecture
 
-Keep FAT32 below the virtual disk interface. The system has four base 8 MiB disk images A through D, an optional 8 MiB Games image on E: and a 16 MiB transient program area. Use the audited C sources for BDOS and CCP porting. Reserve .ARM for native programs and .COM for later Z80 emulation. M3 .com files in the upstream tree may be native M3 binaries. The first operating milestone includes DIR, TYPE, a native hello program, ED, PIP and persistence after sync and cold boot. RAM disk, networking and Z80 guest compatibility follow later.
+Keep FAT32 below the virtual disk interface. The system has four base 8 MiB disk images A through D, an optional 8 MiB Games image on E: and a 16 MiB transient program area. Use the audited C sources for BDOS and CCP porting. Use .ARM for native programs and .COM for Z80 transients. M3 .com files in the upstream tree may be native M3 binaries. The first operating milestone includes DIR, TYPE, a native hello program, ED, PIP and persistence after sync and cold boot. The Z80 runner shares the mounted drives and console with native programs.
 
 ## Compatibility acceptance
 
-The roadmap requires evidence for common BDOS semantics, numbered BIOS services, disk interoperability and native assembly tests on ARM, CP/M-80 2.2 and CP/M-68K 1.x. The ARM ABI preserves the CP/M-M3 base-page BDOS pointer at offset 0x28. The native QEMU suite verifies ARM and Thumb entry, command tail, default FCBs and DMA, BDOS 12 and 50, and warm boot. The compatibility document links the Z80 and 68000 HELLO and BIOSTEST source and records the remaining reference OS and media exchange tests. The Pi Z80 guest remains a later milestone.
+The roadmap requires evidence for common BDOS semantics, numbered BIOS services, disk interoperability and native assembly tests on ARM, CP/M-80 2.2 and CP/M-68K 1.x. The ARM ABI preserves the CP/M-M3 base-page BDOS pointer at offset 0x28. The native QEMU suite verifies ARM and Thumb entry, command tail, default FCBs and DMA, BDOS 12 and 50, and warm boot. The compatibility document links the Z80 and 68000 HELLO and BIOSTEST source and records the remaining reference OS and media exchange tests. The user reported ZHELLO works on Pi. Physical WordStar and SuperCalc2 acceptance remains pending.
 
 This is a summary of the engineering conversation, not a verbatim transcript. The original chat remains the reference for earlier discussion.

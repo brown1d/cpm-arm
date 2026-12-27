@@ -507,9 +507,22 @@ bool PiNetwork::Command(const char *command)
     else if (Eq(command, "AUX STATUS")) Status(true);
     else if (Eq(command, "NET DISCARD")) { staged = active; Print("Staged settings discarded\r\n"); }
     else if (Eq(command, "NET CONFIG")) {
-        Print("NET SET <interface|addressing|ip|netmask|gateway|dns|ntp_server|ssid> <value>\r\n"
-              "NET PASSWORD, NET APPLY, NET SAVE, NET DISCARD\r\n"
-              "AUX OFF, AUX UART, AUX TCP CONNECT <host> <port>\r\n");
+        Print("Network and auxiliary examples\r\n"
+              "NET SET interface ethernet\r\n"
+              "NET SET addressing static\r\n"
+              "NET SET ip 192.0.2.40\r\n"
+              "NET SET netmask 255.255.255.0\r\n"
+              "NET SET gateway 192.0.2.1\r\n"
+              "NET SET dns 192.0.2.53\r\n"
+              "NET SET ntp_server time.example.net\r\n"
+              "NET SET ssid \"Workshop Network\"\r\n"
+              "NET PASSWORD          Hidden input\r\n"
+              "NET APPLY             Apply settings\r\n"
+              "NET SAVE              Write CPM.INI\r\n"
+              "NET DISCARD           Discard edits\r\n"
+              "AUX OFF               Disable AUX\r\n"
+              "AUX UART              Select UART\r\n"
+              "AUX TCP CONNECT 192.0.2.10 7000\r\n");
     } else if (!strncasecmp(command, "NET SET ", 8)) {
         char key[32];
         const char *space = strchr(command + 8, ' ');

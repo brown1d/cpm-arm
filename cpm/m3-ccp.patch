@@ -1,19 +1,16 @@
 --- a/ccp.c
 +++ b/ccp.c
-@@ -111,4 +111,6 @@
- BYTE  lderr4[] = "Wrong architecture$";
- BYTE  lderr5[] = "Wrong region$";
+@@ -112,0 +113,5 @@
 +BYTE lderr7[] = "Invalid ARM entry point$";
 +BYTE lderr8[] = "ARM image exceeds TPA$";
- BYTE lderror[] = "Program load error$";
- /*--------------------------------------------------------------*\
-@@ -738,13 +740,18 @@
- 	if(i == 0 && parm[1][0] && (bdos(OPEN_FILE,cmdfcb) <= 3))
- 	{
++BYTE z80_header[] = "Wrong architecture for Z80 COM$";
++BYTE z80_size[] = "Z80 COM exceeds guest memory$";
++BYTE z80_empty[] = "Empty Z80 COM$";
+@@ -740 +745,2 @@
 -		while(bdos(READ_SEQ,cmdfcb) == 0)
 +		int eof = FALSE;
 +		while(!eof && bdos(READ_SEQ,cmdfcb) == 0)
- 		{
+@@ -742,4 +748,5 @@
 -			for(i = 0;i <= 127;i++)
 -				if(dma[i] != EOF)
 -				    bdos(CONSOLE_OUTPUT,(long)dma[i]);
@@ -23,26 +20,21 @@
 +				if(dma[i] == EOF)
 +				{
 +					eof = TRUE;
- 					break;
+@@ -746,0 +754,3 @@
 +				}
 +				bdos(CONSOLE_OUTPUT,(long)dma[i]);
 +			}
- 		}
+@@ -748 +758 @@
 -		bdos(RESET_DRIVE,(long)cmdfcb[0]);
 +		bdos(CLOSE_FILE,cmdfcb);
- 	} else
- 		if(parm[1][0])
-@@ -1090,4 +1097,6 @@
-                 case 4: bdos(PRINT_STRING,lderr4); break;
-                 case 5: bdos(PRINT_STRING,lderr5); break;
+@@ -1086,0 +1097 @@
++                case 0: break;
+@@ -1091,0 +1103,5 @@
 +                case 7: bdos(PRINT_STRING,lderr7); break;
 +                case 8: bdos(PRINT_STRING,lderr8); break;
- 	     default  : bdos(PRINT_STRING,lderror);
- 	   }
-@@ -1384,4 +1393,6 @@
- 	REG UWORD i,flag,cmdno;
- 
++                case 9: bdos(PRINT_STRING,z80_header); break;
++                case 10: bdos(PRINT_STRING,z80_size); break;
++                case 11: bdos(PRINT_STRING,z80_empty); break;
+@@ -1363,0 +1380,2 @@
 +	extern int cpm_monitor_command(const char *);
 +	if (cpm_monitor_command((const char *)cmd)) return;
- 	cmdno = decode( cmd );
- 	switch( cmdno )

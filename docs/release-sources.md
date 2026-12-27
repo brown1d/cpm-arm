@@ -28,3 +28,15 @@ The optional Games disk contains Frotz 2.55 under GPL-2.0-or-later and Zork I an
 The native `CC.ARM` is a port of [TinyCC 0.9.27](https://github.com/TinyCC/tinycc/tree/release_0_9_27). The source-only package includes `vendor/tinycc-0.9.27.tgz`, the verified upstream archive, and `vendor/tinycc-cpm.patch`. The archive contains the upstream COPYING and RELICENSING notices. The CP/M adapter and shared runtime sources are under `sdk`, and `make native-cc` rebuilds and relinks the compiler. Use GNU Arm Embedded GCC 16.2.0, with its accompanying runtime archive and notices. The compiler links selected libgcc helper objects for its bootstrap. The standalone SDK archive uses the repository's own integer helpers.
 
 The C runtime uses the historical separate startup-and-library link model and numbered BDOS interface. The source audit compared the CP/M-M3 `basepage.h`, `bdos.h`, `cpm.h` and local DR runtime shim with the original programming guide. The pinned M3 tree does not contain the original DRI CLIB implementation. The full original library source audit is pending. The files under `sdk` implement the AArch32 runtime from the published interfaces and the existing CP/M-ARM adapters. [Digital Research C programming guide](https://www.bitsavers.org/pdf/digitalResearch/cpm-68k/CPM-68K_C_Programming_Guide_Jun83.pdf)
+
+## Z80 interpreter and guest applications
+
+The kernel includes Lin Ke-Fong's z80emu from pinned revision
+`1c418fa0d719abab9273131113defbe276101d95`. Source distributions carry the
+interpreter, table generator, tables and notices under `cpm/z80core`. The
+local SD kit carries `notices/Z80EMU.txt` and the project's original
+`ZHELLO.COM` smoke program. The reference system and ZEX exercisers are
+separate local test inputs. WordStar, SuperCalc2 and their companion files are optional local installs.
+Keep their archives and populated disk images in Git-ignored `build-local/`.
+[Optional installation](z80.md#optional-wordstar-and-supercalc2-installation)
+[Upstream interpreter](https://github.com/anotherlin/z80emu/tree/1c418fa0d719abab9273131113defbe276101d95)

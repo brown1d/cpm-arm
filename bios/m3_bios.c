@@ -85,6 +85,19 @@ static int available(unsigned drive)
     return disks && drive < CPM_DRIVE_COUNT && (disks->open_mask & (1u << drive));
 }
 
+int cpm_bios_copy_allocation(unsigned drive, uint8_t *out, size_t size)
+{
+    if (!available(drive) || size != sizeof allocation[0]) return 0;
+    memcpy(out, allocation[drive], size);
+    return 1;
+}
+
+int cpm_bios_read_record(unsigned drive, unsigned at_track, unsigned at_sector, uint8_t *out)
+{
+    return !available(drive) ||
+           cpm_disk_read(disks, drive, at_track, at_sector, out) != CPM_DISK_OK;
+}
+
 uint16_t bios_flush(void)
 {
     uint16_t status = 0;
@@ -149,7 +162,7 @@ uint16_t bios_read(void)
     if (!available(selected) || !dma)
         return 1;
     uint8_t buffer[CPM_DISK_RECORD_BYTES];
-    if (cpm_disk_read(disks, selected, track, sector, buffer) != CPM_DISK_OK)
+    if (cpm_bios_read_record(selected, track, sector, buffer))
         return 1;
     memcpy(dma, buffer, sizeof buffer);
     return 0;

@@ -387,3 +387,13 @@ qemu-monitor: build/monitor/spin.ARM build/monitor/thumbspin.ARM build/monitor/n
 .PHONY: qemu-network
 qemu-network: bootdir build/entry.bin disks build/monitor/netprobe.ARM
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_network.py
+
+.PHONY: test-z80 qemu-z80
+build/test-z80: tests/z80_core.c cpm/z80core/z80emu.c $(wildcard cpm/z80core/*.h)
+	mkdir -p build
+	$(CC) -std=c11 -O2 -Wall -Wextra -Wno-unused-parameter $< cpm/z80core/z80emu.c -o $@
+test-z80: build/test-z80
+	./build/test-z80
+test: test-z80
+qemu-z80: bootdir build/entry.bin disks build/apps/HELLO.ARM
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_z80.py

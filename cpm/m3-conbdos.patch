@@ -14,14 +14,19 @@
 @@ -88 +95 @@
 -        if ( (ch = bconin()) == ctrlc ) warmboot(2);	/*sw from (1) */
 +        if ( (ch = cpm_console_physical_getchar()) == ctrlc ) warmboot(2);	/*sw from (1) */
-@@ -175,0 +183 @@
+@@ -167,0 +175,2 @@
++extern void cpm_z80_console_wait(void);
++
+@@ -175,0 +185 @@
 +        cpm_console_note_physical();
-@@ -190 +198,3 @@
+@@ -181,0 +192 @@
++    cpm_z80_console_wait();
+@@ -190 +201,3 @@
 -    conout( ch = getch() );
 +    ch = getch();
 +    if (cpm_console_last_was_reply()) return ch;
 +    conout(ch);
-@@ -316 +326,3 @@
+@@ -316 +329,3 @@
 -        if ( ((ch=getch()) == ctrlc) && !(p->retlen) ) 
 +        ch = getch();
 +        if (cpm_console_last_was_reply()) continue;

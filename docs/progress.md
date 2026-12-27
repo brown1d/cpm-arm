@@ -454,3 +454,134 @@ The verified kit is
 cold-boot and file checks. The [operator guide](monitor.md) and network
 specification ship with the kit. Physical Pi 3B/3B+ checks, Wi-Fi and
 Kermit protocol interoperability remain pending.
+
+## FEAT-04 — User-reported hardware results
+
+The user confirmed that the Pi learned its network settings through DHCP
+and that NTP set the clock correctly. Files sent from CP/M using PIP and
+PUNCH reached a remote TCP socket monitored with Netcat. Saving changes
+from the monitor updated the configuration on the SD card. The user
+also confirmed that the Pi cold-booted successfully and retained the
+saved network settings.
+
+The report did not include the Pi model, build ID, transcript or file
+hashes. Hardware verification of TCP input through READER remains
+pending, along with Wi-Fi and Kermit protocol interoperability.
+
+## BUG-02 — Monitor break chord report
+
+The user confirmed that Ctrl+Alt+Pause opens the monitor from BASIC with
+`BREAK ON` enabled, but leaves the idle CCP at its prompt. Updated BUG-02
+and the FEAT-02 specification to require the same shortcut at the CCP.
+`CONT` should return to the same drive and user area from the CCP when
+no reset is required, and resume the existing session from BASIC. The
+current CCP entry command is `MON`.
+[BUG-02](bugs.md#bug-02--monitor-break-chord-does-not-open-the-monitor)
+
+## BUG-03 — Intermittent monitor entry report
+
+Logged the user's report that the monitor does not always appear. The
+entry method and foreground context are unconfirmed. Added separate
+reproduction steps for the CCP command and the native break chord to the
+[bug register](bugs.md#bug-03--intermittent-monitor-entry). No reproduction
+or fix was attempted.
+
+## BUG-04 — IMAGES and MEM command dispatch report
+
+Logged the report that `IMAGES` and `MEM` are reported as unknown monitor
+commands. Source inspection confirmed that bare commands fall through
+because the dispatcher requires a space followed by arguments. The
+report did not specify whether arguments were supplied. Added usage,
+reproduction and acceptance criteria to the
+[bug register](bugs.md#bug-04--images-and-mem-are-reported-as-unknown).
+No code or runtime tests were changed.
+
+## BUG-05 — Monitor command help layout
+
+Reformatted `HELP` in `platform/pi3/monitor.cpp` and `NET CONFIG` in
+`platform/pi3/network.cpp` as one command per line, with examples for
+commands that take arguments. `make qemu-monitor` passed, including new
+checks in `tools/qemu_monitor.py` for standalone examples and lines
+shorter than 40 columns. `make release` and `make verify` passed for
+`cpm-arm-local-p10-2f00489b3fd0-2fba9f1d5d75`. Physical display verification
+remains pending. [BUG-05](bugs.md#bug-05--monitor-command-list-is-hard-to-read)
+
+## FEAT-05 — CP/M-80 compatibility plan
+
+Added `docs/z80-plan.md` and linked it from the feature roadmap, base plan
+and handoff. Reviewed CPMemu's public sources and CPU core notes through
+GitHub because the local clone could not resolve GitHub. Compared its
+entry points with the current CCP overlay, ARM loader, M3 BDOS and numbered
+BIOS. The plan specifies direct .COM launch with native command priority,
+host BDOS/BIOS translation, and WordStar and SuperCalc acceptance. This was
+a documentation change. `git diff --check` and the relative-link check
+passed. Build, runtime and physical Pi tests are pending.
+
+## FEAT-05 — On-demand CP/M-80 execution
+
+Linked Lin Ke-Fong's z80emu at `1c418fa0d719abab9273131113defbe276101d95`
+into the Pi 3 AArch32 kernel. `cpm/z80_guest.c` and the M3 CCP overlays
+start the interpreter only after dispatch selects a .COM file. Guest
+memory is allocated within the TPA at launch. .ARM retains bare-name
+priority and a separate checked loader. The bridge marshals CP/M-80
+registers, FCBs, DMA and disk tables to the mounted CP/M-ARM drives and
+console. Direct BIOS sector reads reuse the native checked record path.
+Direct BIOS sector writes return a BIOS error. Guest writes via BDOS
+persist on the ordinary drive images. The resident monitor services a
+guest at interpreter and console wait boundaries. All exit paths use
+the native CCP, including monitor abort.
+
+`make test`, `make qemu-z80`, `make qemu-monitor`, `make qemu-native`,
+`make qemu-storage`, `make release`, `make verify` and `make qemu-release`
+passed. The COM suite exercised default FCBs and command tail, warm
+return, malformed/oversized/empty images, unsupported hardware I/O,
+direct BIOS media checks, a 132-record copy across drives in user area 1,
+random read, full media and FAT-marked read-only media. Both A: source and
+B: copy matched via cpmtools. Guest monitor tests resumed programs
+spinning or waiting for input and verified that native commands worked
+after guest abort.
+
+`./build/test-z80 <zexdoc.com> <zexall.com>` completed both upstream
+exercisers without failures. `tools/z80_reference.py` ran the same two
+entry and file COM fixtures under Digital Research CP/M 2.2 using
+CPMemu `13ab76ce9c9d675b71132bd7c0b8ceb479c8efd0`. Its console wrapper
+was adapted to POSIX termios in the temporary reference checkout.
+CPMemu's disk tool extracted the exact 132-record copy. Logs are
+`build/z80-uart.log`, `build/z80-exercisers.log`,
+`build/z80-cpmemu-reference.log` and `build/monitor-usb-uart.log`.
+
+The new local release stages ZHELLO.COM, the operator guide and CPU source
+notice. Pi 3 build `p10-11f69cbcb05e`, kernel SHA-256
+`c3712a421fcfbf847996efc929496c700b8caa4b90748b20377f9ad677c54755`.
+Physical Pi boot and authorized WordStar and SuperCalc workflows remain
+pending. No user SD images were changed. [Compatibility results](release-matrix.md)
+
+## FEAT-05 — Optional WordStar and SuperCalc2 install
+
+The user reported that ZHELLO works on Raspberry Pi. The hardware build ID,
+board model and transcript were not supplied.
+
+Added `tools/z80_office.py` and documented the optional installation. Ran it
+with the Schorn `ws33.zip` and `supercalc.zip` archives from the
+[emuStudio office application references](https://www.emustudio.net/documentation/user/altair8800/software#office-applications)
+and the verified kit `cpm-arm-local-p10-11f69cbcb05e-d37619b8444b`.
+Archive SHA-256 values in that order were
+`a4c5ea2637e7ee555480e536ea39f687498b996768cfd70eccf7f25093e8117a` and
+`b2970ffb6ecd44a085ff3a147756f39f15a8d7254ec4e6e4b636f5df9e94ffd7`.
+The installer unpacked the 137-byte Altair sectors, used cpmtools to
+extract the files, and compared every imported logical record from the
+private B: image.
+
+QEMU 11.1.2 booted build `p10-11f69cbcb05e`. WordStar 3.30 created and saved
+an ASCII file. SuperCalc2 1.00 saved a worksheet with values 2 and 3 and
+formula `+A1+B1`, displaying 5. SYNC confirmed completion. A fresh QEMU
+process reopened the WordStar text and SuperCalc2 worksheet and displayed
+the same contents. cpmtools independently extracted both files and
+matched the exact WordStar text. Logs are in `build-local/z80-office/verified/`.
+No kernel code was changed.
+
+The private `build-local/z80-office/verified/APPS.DSK` has SHA-256
+`0976dd6a7ee6df23b19497f1d6f68fc782eecbbb375b3b329f2a8d887b7435fc`.
+The archives and disk are Git-ignored, and the installer is separate
+from release staging. The input kit and user media were left intact.
+Physical Pi save and reboot checks for both applications remain pending.

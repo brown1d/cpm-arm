@@ -73,6 +73,9 @@ def main(argument):
                 release_basic(proc, selector, transcript)
             send(b"HELLO DAVID\r", b"Hello, DAVID\r\n")
             send(b"HELLO DAVID\r", b"Hello, DAVID\r\n")
+            if info.get("z80"):
+                send(b"ZHELLO\r", b"Hello from CP/M-80\r\n")
+                send(b"ZHELLO.COM\r", b"Hello from CP/M-80\r\n")
             send(b"THUMB DAVID\r", b"Hello, DAVID\r\n")
             send(b"BIOSTEST\r", b"\r\nB\r\nA>")
             send(b"ABITEST PROBE.DAT SECOND.DAT\r", b"ABI OK\r\n")
@@ -132,6 +135,8 @@ def main(argument):
             require(transcript.count(BOOT_END) == 1, "unexpected reset before cold boot")
 
         def cold(proc, selector, transcript):
+            if info.get("z80"):
+                ask(proc, selector, transcript, b"ZHELLO.COM\r", b"Hello from CP/M-80\r\n")
             if basic:
                 cold_basic(proc, selector, transcript)
             if info.get("games"):

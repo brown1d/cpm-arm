@@ -1,11 +1,12 @@
 --- a/calledbydri.c
 +++ b/calledbydri.c
-@@ -308,2 +308,3 @@
- 
+@@ -308,0 +309 @@
 +#ifndef config_extern_pgmld_c
- unsigned short int pgmld( void *infop, void *dmaaddress )
-@@ -405,2 +406,4 @@
- 
-+#endif
+@@ -404,0 +406,2 @@
 +
- /***
++#endif
+@@ -530,0 +534,2 @@
++#include "z80_guest.h"
++
+@@ -539,0 +545 @@
++   { "COM", glue_loadz80, 0, 0 },

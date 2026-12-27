@@ -2,6 +2,7 @@
 #include "session.h"
 #include "clock.h"
 #include "native.h"
+#include "z80_guest.h"
 #include "arm_debug.h"
 #include <cpm.h>
 #include <stddef.h>
@@ -41,6 +42,7 @@ static void print(const char *text)
 /* The upstream BDOS warm path assumes the BIOS never returns to its caller. */
 void m3_warm_start(void)
 {
+    cpm_z80_reset();
     bios_wboot();
     restart_failed = 1;
     if (ccp_active)
@@ -59,8 +61,10 @@ void cpm_os_boot(int cold)
         print("\r\n");
     }
 
-    if (ccp_active)
+    if (ccp_active) {
+        cpm_z80_reset();
         __builtin_longjmp(ccp_context, 1);
+    }
 
     ccp_active = 1;
     (void)__builtin_setjmp(ccp_context);

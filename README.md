@@ -78,6 +78,13 @@ The local terminal defaults to VT102 at 80×25. Run `TERM` at the CCP to show th
 
 Enter `MON` for the resident monitor. It handles USB disk images, network configuration and auxiliary routing. [Monitor and USB commands](docs/monitor.md) · [Network configuration](docs/network-plan.md). [Feature roadmap](docs/feature-plan.md)
 
+## CP/M-80 applications
+
+Run `ZHELLO` from the staged SD kit or interactive QEMU disk. The CCP uses
+its built-in Z80 runner on demand for a selected `.COM` file. Guest programs
+use the existing CP/M-ARM drives and console. Use an explicit `.COM` when a
+native program has the same name. [Launch and import guide](docs/z80.md) · [Optional WordStar and SuperCalc2 installation](docs/z80.md#optional-wordstar-and-supercalc2-installation)
+
 ## Add-ons
 
 ADDON-01 adds a dedicated E: Games disk with native Frotz and Zork I and II built from the MIT-licensed source. At the CCP, enter `E:` and run `FROTZ ZORK1.Z3` or `FROTZ ZORK2.Z3`. The default local release and interactive QEMU include it. Use `make BASE_ONLY=1 release` for an A–D kit. [Games setup, saves and source pins](docs/games.md)

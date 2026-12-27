@@ -15,7 +15,7 @@ from basic import ARCHIVE as BASIC_ARCHIVE, FILES as BASIC_FILES, LICENSE as BAS
 from basic import basic_files, check_source as check_basic_source
 from disks import GAMES_IMAGE, GAMES_TERMINAL_INI, TERMINAL_APPS, TERMINAL_INI
 from disks import DEFAULT_APPS, DEVELOPMENT_APPS, SDK_FILES, DISKDEFS, DRIVES, IMAGE_BYTES, INI, NATIVE_SOURCES, NATIVE_TOOLS
-from disks import image_bytes, native_sources, record_data, seeds
+from disks import Z80_DEMOS, image_bytes, native_sources, record_data, seeds
 from games import FROTZ, FROTZ_SHA, GUIDE, NOTICES, STORIES, STORY_ROOT
 from games import games_files, inspect_disk, story_files, validate_story
 from microemacs import ARCHIVE as EDITOR_ARCHIVE, SHA256 as EDITOR_SHA, SOURCE as EDITOR_SOURCE, editor_files
@@ -28,6 +28,8 @@ PHASE09_APPS = ("HELLO.ARM", "THUMB.ARM", "BIOSTEST.ARM", "ABITEST.ARM", "ED.ARM
 DR_UTILITY_SET = "digital-research"
 NATIVE_TOOLCHAIN = 2
 TERMINAL_VERSION = 1
+Z80_VERSION = 1
+Z80_DOCS = {"docs/z80.md": "docs/z80.md", "notices/Z80EMU.txt": "cpm/z80core/NOTICE.txt"}
 RESIDENT_SERVICES = ("docs/monitor.md", "docs/network-plan.md", "cpm/monitor_abi.h", "cpm/aux_abi.h")
 TERMINAL_KIT_DOCS = ("docs/terminal.md", "cpm/terminal_abi.h", "tests/terminal_probe.c")
 GAMES_KIT_FILES = {f"SD/DISKS/{GAMES_IMAGE}", "docs/games.md", "notices/Frotz-COPYING",
@@ -100,7 +102,7 @@ def publish(stage, label, *, latest=False):
     print(f"PASS staged {target}")
 
 
-def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal=None, games=None, editor=None, basic=None, resident=None):
+def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal=None, games=None, editor=None, basic=None, resident=None, z80=None):
     result = {"build_id": identifier, "target": "Raspberry Pi 3B/3B+ AArch32", "gcc": GCC_VERSION,
             "circle": ARCHIVES["circle"][0], "cpm_m3": ARCHIVES["cpm-m3"][0], "firmware": FW,
             "applications": apps}
@@ -118,6 +120,8 @@ def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal
         result["basic"] = basic
     if resident is not None:
         result["resident_services"] = resident
+    if z80 is not None:
+        result["z80"] = z80
     return result
 
 
@@ -131,6 +135,8 @@ def local_release(base_only=False):
             copy_file(BOOT / name, stage / "SD" / name)
         for name in ("LICENSE", *KIT_DOCS, *NATIVE_KIT_DOCS, *TERMINAL_KIT_DOCS, *RESIDENT_SERVICES):
             copy_file(Path(name), stage / name)
+        for dest, source in Z80_DOCS.items():
+            copy_file(Path(source), stage / dest)
         for name in ("docs/development.md", "sdk/README.md"):
             copy_file(Path(name), stage / name)
         for name, source in SDK_FILES.items():
@@ -153,6 +159,7 @@ def local_release(base_only=False):
             if drive == "A":
                 files.update(applications)
                 files.update(native_sources())
+                files.update(Z80_DEMOS)
                 files.update({name: (stage / "CPM-SDK" / name).read_bytes()
                               for name in SDK_FILES})
                 files["PROBE.DAT"] = PROBE
@@ -177,7 +184,7 @@ def local_release(base_only=False):
                         {name: [len(data), hashlib.sha256(data).hexdigest()]
                          for name, data in editor.items()} if editor else None,
                         {name: [len(data), hashlib.sha256(data).hexdigest()]
-                         for name, data in basic.items()} if basic else None, resident=1)
+                         for name, data in basic.items()} if basic else None, resident=1, z80=Z80_VERSION)
         if editor:
             copy_file(Path("docs/microemacs.md"), stage / "docs/microemacs.md")
             copy_file(EDITOR_SOURCE / "UNLICENSE", stage / "notices/MicroEMACS-UNLICENSE")
@@ -264,6 +271,8 @@ def verify_contents(root):
     editor = info.get("microemacs")
     basic = info.get("basic")
     resident = info.get("resident_services")
+    z80 = info.get("z80")
+    require(z80 is None or (type(z80) is int and z80 == Z80_VERSION), "invalid Z80 version")
     require(resident is None or (type(resident) is int and resident == 1), "invalid resident services version")
     require(terminal is None or (type(terminal) is int and terminal == TERMINAL_VERSION),
             "invalid terminal version")
@@ -290,7 +299,7 @@ def verify_contents(root):
         names = (*names, *DEVELOPMENT_APPS)
     require((utility_set is None or utility_set == DR_UTILITY_SET) and
             isinstance(programs, dict) and set(programs) == set(names) and
-            info == metadata(info["build_id"], programs, utility_set, native_toolchain, terminal, games, editor, basic, resident),
+            info == metadata(info["build_id"], programs, utility_set, native_toolchain, terminal, games, editor, basic, resident, z80),
             "invalid release metadata")
     banner = f"CP/M-ARM build={info['build_id']} AArch32\n".encode("ascii")
     require(banner in (root / "SD" / IMAGE).read_bytes(),
@@ -306,6 +315,8 @@ def verify_contents(root):
             applications = programs if drive == "A" else {}
             if drive == "A":
                 files["PROBE.DAT"] = PROBE
+                if z80:
+                    files.update(Z80_DEMOS)
                 if native_toolchain:
                     files.update({name: (root / "tests/toolchain" / file).read_bytes()
                                   for name, file in NATIVE_SOURCES.items()})
@@ -371,6 +382,8 @@ def verify_release(root):
         expected |= BASIC_KIT_FILES
     if info.get("resident_services") == 1:
         expected |= set(RESIDENT_SERVICES)
+    if info.get("z80") == Z80_VERSION:
+        expected |= set(Z80_DOCS)
     require(actual == expected,
             f"release inventory differs (missing {sorted(expected - actual)}, extra {sorted(actual - expected)})")
     recorded = (root / "SHA256SUMS").read_bytes()

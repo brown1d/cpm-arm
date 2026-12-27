@@ -88,6 +88,12 @@ def geometry_header():
     )
 
 
+# ORG 0100h
+# LD DE,0109h; LD C,9; CALL 0005h; RET
+Z80_DEMOS = {"ZHELLO.COM": bytes.fromhex("11 09 01 0e 09 cd 05 00 c9") +
+                          b"Hello from CP/M-80\r\n$"}
+
+
 def seeds(drive):
     files = {f"DRIVE-{drive}.TXT": f"CP/M-ARM drive {drive} marker\r\n".encode("ascii")}
     if drive == "A":
@@ -174,7 +180,7 @@ def native_sources():
 
 
 def generate_dr():
-    files = {**seeds("A"), **native_sources(),
+    files = {**seeds("A"), **native_sources(), **Z80_DEMOS,
              **{name: Path(path).read_bytes() for name, path in SDK_FILES.items()}}
     files.update({name: (Path("build/apps") / name).read_bytes() for name in (*DEFAULT_APPS, *NATIVE_TOOLS, *DEVELOPMENT_APPS, *TERMINAL_APPS)})
     data = image_bytes(files)

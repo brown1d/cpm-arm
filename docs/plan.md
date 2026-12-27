@@ -92,7 +92,7 @@ Add make release to assemble a versioned SD-card directory, checksums, configura
 
 Phases 11–13 deliver [ASARM, LOARM and ARARM](native-tools.md), verified on QEMU and against GNU Arm binutils. Phases 14–18 deliver [SIZEARM, RELOC, resident DDT-ARM, CLIB and TinyCC](development.md). Physical Pi acceptance and compiler self-hosting remain pending. [Native development tools roadmap](native-tools-plan.md)
 
-The guest compatibility track adds a Z80 execution environment with separate 64 KiB guest memory, CP/M-80 BDOS translation and .COM loading. Begin with a console program and cross-drive file test, then compare the same unmodified assembly binaries against the independent CP/M-80 reference. A native 68000 guest execution environment and its binary tests may follow separately.
+The guest compatibility track adds a Z80 execution environment with separate 64 KiB guest memory, CP/M-80 BDOS translation and .COM loading. Begin with a console program and cross-drive file test, then compare the same unmodified assembly binaries against the independent CP/M-80 reference. The [FEAT-05 plan](z80-plan.md) specifies direct .COM dispatch from the CCP and translation to the native BIOS and BDOS. A native 68000 guest execution environment and its binary tests may follow separately.
 
 ## Additional features
 

@@ -53,3 +53,9 @@ Keep the Pi model, build ID, initial and final image SHA-256 values, the unique 
 To check the other installed utilities, run `STAT A:`, `DUMP README.TXT`, and `DDT HELLO.ARM` followed by `Q`. For a COPY prompt check, enter `COPY D:=C:` and answer `N`. A confirmed COPY replaces the entire destination disk image. [Commands and scope](docs/utilities.md#stat-dump-copy-and-ddt-arm)
 
 For phases 11–13, build and run the native demo on the spare card, enter `SYNC`, and run the rebuilt program again after the cold boot. Record the build ID and the CCP transcript. [Demo commands](docs/native-tools.md#build-and-run-from-the-ccp)
+
+## CP/M-80 smoke test
+
+Run `ZHELLO` at the native CP/M prompt. It prints `Hello from CP/M-80` and
+returns to the prompt. To import additional applications into an existing
+drive image, follow the [CP/M-80 operator guide](docs/z80.md).

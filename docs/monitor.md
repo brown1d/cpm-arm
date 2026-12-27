@@ -1,7 +1,8 @@
 # Resident monitor and USB media
 
-Enter `MON` at the CP/M prompt on any mounted drive. `HELP` lists the
-commands. `CONT` returns to the caller. `BOOT` flushes the mounted disks
+Enter `MON` at the CP/M prompt on any mounted drive. `HELP` lists one
+command per line, with examples for commands that take arguments.
+`CONT` returns to the caller. `BOOT` flushes the mounted disks
 and returns to a fresh CCP session. After a mount change, `CONT` also
 resets BDOS disk state and returns to a fresh CCP.
 
@@ -13,6 +14,12 @@ are deferred until execution reaches the transient area. The DDT
 debugger retains control during a DDT session. Storage and network
 changes require the CCP boundary. Use `BREAK OFF` or `BREAK ON` in the
 monitor to disable or enable the keyboard chord.
+
+BUG-02 tracks extending the enabled chord to the idle CCP prompt. The
+expected flow is Ctrl+Alt+Pause to open `MON>`, then `CONT` to return to
+the same CCP drive and user area when no operation requires a reset.
+In the current build, type `MON` at the CCP.
+[BUG-02](bugs.md#bug-02--monitor-break-chord-does-not-open-the-monitor)
 
 `MEM 00400100 20` examines 0x20 bytes of the TPA. Both arguments are hex.
 Each read is bounded to 256 bytes. `DISKS` lists active CP/M images.
