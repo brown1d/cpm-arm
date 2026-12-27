@@ -1,6 +1,6 @@
 # CP/M-ARM local SD kit
 
-This kit boots the native 32-bit ARM port directly on a Raspberry Pi 3B or 3B+. `BUILD.json` identifies the exact kernel build and upstream revisions. `SHA256SUMS` lists the initial contents, including the four CP/M disk images. [Source notices](notices/SOURCES.md)
+This kit boots the native 32-bit ARM port directly on a Raspberry Pi 3B or 3B+. `BUILD.json` identifies the exact kernel build and upstream revisions. `SHA256SUMS` lists the initial contents, including the CP/M disk images. [Source notices](notices/SOURCES.md)
 
 ## Prepare a spare microSD card
 
@@ -9,6 +9,8 @@ From the project checkout, run `make release` and `make verify`. The build print
 Copy the **contents** of the kit's `SD` folder to the root of the spare volume. The root should contain `config.txt`, `cmdline.txt`, `kernel8-32.img`, the firmware files, `CPM.INI` and `DISKS`. Keep the kit as an unchanged verification copy. The make targets operate on local build files.
 
 Drive A comes with Digital Research ED, PIP and STAT, plus the CP/M-ARM DUMP, COPY, DDT-ARM and SYNC utilities. Drive A also includes ASARM, LOARM and ARARM and the assembly source for the CCP demo. The release verifier checks the applications against the hashes in `BUILD.json`. [Build and run the demo](docs/native-tools.md)
+
+The default kit includes the optional Games disk on E:. Select `E:` and run `FROTZ ZORK1.Z3` or `FROTZ ZORK2.Z3`. Use `make BASE_ONLY=1 release` for a kit with drives A–D. Preserve an existing `GAMES.DSK` when updating a working card. [Games setup and save migration](docs/games.md)
 
 Before first boot, verify the copied SD files on macOS with the following commands. Set the two paths to the actual kit and spare volume.
 

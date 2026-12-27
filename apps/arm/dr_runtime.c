@@ -44,7 +44,7 @@ long __BDOS(unsigned function, long parameter)
     switch (function) {
     case GET_RO: {
         unsigned mask = bdos(GET_RO, 0);
-        for (drive = 0; drive < 4; ++drive)
+        for (drive = 0; drive < CPM_ARM_DRIVE_COUNT; ++drive)
             if (bios(CPM_ARM_BIOS_DRIVE_STATUS, drive) == CPM_ARM_DRIVE_READ_ONLY)
                 mask |= 1u << drive;
         return mask;

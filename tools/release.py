@@ -11,9 +11,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from disks import TERMINAL_APPS, TERMINAL_INI
+from disks import GAMES_IMAGE, GAMES_TERMINAL_INI, TERMINAL_APPS, TERMINAL_INI
 from disks import DEFAULT_APPS, DEVELOPMENT_APPS, SDK_FILES, DISKDEFS, DRIVES, IMAGE_BYTES, INI, NATIVE_SOURCES, NATIVE_TOOLS
 from disks import image_bytes, native_sources, record_data, seeds
+from games import FROTZ, FROTZ_SHA, GUIDE, NOTICES, STORIES, STORY_ROOT
+from games import games_files, inspect_disk, story_files, validate_story
 from project import ARCHIVES, BOOT, FIRMWARE, FW, GCC_VERSION, IMAGE, build_id, digest
 from project import require, validate, validate_boot_files
 
@@ -24,6 +26,8 @@ DR_UTILITY_SET = "digital-research"
 NATIVE_TOOLCHAIN = 2
 TERMINAL_VERSION = 1
 TERMINAL_KIT_DOCS = ("docs/terminal.md", "cpm/terminal_abi.h", "tests/terminal_probe.c")
+GAMES_KIT_FILES = {f"SD/DISKS/{GAMES_IMAGE}", "docs/games.md", "notices/Frotz-COPYING",
+                   "notices/Frotz-AUTHORS", "notices/Zork-LICENSE"}
 NATIVE_KIT_DOCS = ("docs/native-tools.md", "docs/native-tools-plan.md",
                    *(f"tests/toolchain/{file}" for file in NATIVE_SOURCES.values()))
 DEVELOPMENT_KIT_DOCS = ("docs/development.md", "sdk/README.md",
@@ -89,7 +93,7 @@ def publish(stage, label, *, latest=False):
     print(f"PASS staged {target}")
 
 
-def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal=None):
+def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal=None, games=None):
     result = {"build_id": identifier, "target": "Raspberry Pi 3B/3B+ AArch32", "gcc": GCC_VERSION,
             "circle": ARCHIVES["circle"][0], "cpm_m3": ARCHIVES["cpm-m3"][0], "firmware": FW,
             "applications": apps}
@@ -99,10 +103,12 @@ def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal
         result["native_toolchain"] = native_toolchain
     if terminal is not None:
         result["terminal"] = terminal
+    if games is not None:
+        result["games"] = games
     return result
 
 
-def local_release():
+def local_release(base_only=False):
     validate(BOOT)
     RELEASES.mkdir(parents=True, exist_ok=True)
     identifier = build_id()
@@ -123,7 +129,8 @@ def local_release():
                              ("notices/FatFs-LICENSE", "deps/circle/addon/fatfs/LICENSE.txt")):
             copy_file(Path(source), stage / name)
         applications = {name: (Path("build/apps") / name).read_bytes() for name in (*APPS, *NATIVE_TOOLS, *DEVELOPMENT_APPS, *TERMINAL_APPS)}
-        (stage / "SD" / "CPM.INI").write_text(TERMINAL_INI, encoding="ascii")
+        ini = TERMINAL_INI if base_only else GAMES_TERMINAL_INI
+        (stage / "SD" / "CPM.INI").write_text(ini, encoding="ascii")
         (stage / "diskdefs").write_text(DISKDEFS, encoding="ascii")
         (stage / "SD" / "DISKS").mkdir()
         for drive, name in DRIVES.items():
@@ -135,8 +142,20 @@ def local_release():
                               for name in SDK_FILES})
                 files["PROBE.DAT"] = PROBE
             (stage / "SD" / "DISKS" / name).write_bytes(image_bytes(files))
+        games = None
+        if not base_only:
+            files = games_files()
+            (stage / "SD" / "DISKS" / GAMES_IMAGE).write_bytes(image_bytes(files))
+            games = {"frotz": hashlib.sha256(files["FROTZ.ARM"]).hexdigest()}
+            frotz_source = Path("build/frotz/frotz-2.55")
+            for src, dest in (("docs/games.md", "docs/games.md"),
+                              (frotz_source / "COPYING", "notices/Frotz-COPYING"),
+                              (frotz_source / "AUTHORS", "notices/Frotz-AUTHORS"),
+                              (STORY_ROOT / "LICENSE", "notices/Zork-LICENSE")):
+                copy_file(Path(src), stage / dest)
         info = metadata(identifier, {name: hashlib.sha256(data).hexdigest()
-                                     for name, data in applications.items()}, DR_UTILITY_SET, NATIVE_TOOLCHAIN, TERMINAL_VERSION)
+                                     for name, data in applications.items()}, DR_UTILITY_SET,
+                        NATIVE_TOOLCHAIN, TERMINAL_VERSION, games)
         (stage / "BUILD.json").write_text(json.dumps(info, indent=2) + "\n", encoding="ascii")
         verify_contents(stage)
         publish(stage, f"cpm-arm-local-{identifier}", latest=True)
@@ -149,11 +168,14 @@ def source_release():
     names.update(Path("vendor").glob("circle-*.patch"))
     names.update(map(Path, ("vendor/tinycc-0.9.27.tgz", "vendor/tinycc-cpm.patch",
                             "sdk/Dockerfile", "sdk/cpm-sdk.mk")))
+    names.add(FROTZ)
+    names.update(STORY_ROOT / name for name in (*story_files(), "LICENSE"))
     for directory in SOURCE_DIRS:
         names.update(path for path in Path(directory).rglob("*")
                      if path.is_file() and (path.suffix in SOURCE_SUFFIXES or path.name == "Makefile")
                      and path.name != "build_id.h" and "__pycache__" not in path.parts)
     require(digest(Path("vendor/circle.tgz")) == ARCHIVES["circle"][1], "bad Circle source archive")
+    require(digest(FROTZ) == FROTZ_SHA, "bad Frotz source archive")
     RELEASES.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=RELEASES) as temporary:
         stage = Path(temporary) / "source"
@@ -205,9 +227,13 @@ def verify_contents(root):
     utility_set = info.get("utility_set")
     names = APPS if utility_set == DR_UTILITY_SET else PHASE09_APPS
     terminal = info.get("terminal")
+    games = info.get("games")
     require(terminal is None or (type(terminal) is int and terminal == TERMINAL_VERSION),
             "invalid terminal version")
-    ini = TERMINAL_INI if terminal else INI
+    require(games is None or (terminal == TERMINAL_VERSION and isinstance(games, dict) and
+            set(games) == {"frotz"} and isinstance(games["frotz"], str) and
+            re.fullmatch(r"[0-9a-f]{64}", games["frotz"])), "invalid Games metadata")
+    ini = GAMES_TERMINAL_INI if games else TERMINAL_INI if terminal else INI
     require((root / "SD" / "CPM.INI").read_bytes() == ini.encode("ascii"), "incorrect CPM.INI")
     if terminal:
         names = (*names, *TERMINAL_APPS)
@@ -221,7 +247,8 @@ def verify_contents(root):
         names = (*names, *DEVELOPMENT_APPS)
     require((utility_set is None or utility_set == DR_UTILITY_SET) and
             isinstance(programs, dict) and set(programs) == set(names) and
-            info == metadata(info["build_id"], programs, utility_set, native_toolchain, terminal), "invalid release metadata")
+            info == metadata(info["build_id"], programs, utility_set, native_toolchain, terminal, games),
+            "invalid release metadata")
     banner = f"CP/M-ARM build={info['build_id']} AArch32\n".encode("ascii")
     require(banner in (root / "SD" / IMAGE).read_bytes(),
             "kernel does not contain the release build ID")
@@ -249,6 +276,16 @@ def verify_contents(root):
                         f"incorrect records: {drive}:{name}")
             for name, checksum in applications.items():
                 verify_program(extract(root, image, name, Path(temp) / name), checksum, name)
+    if games:
+        records = inspect_disk(root / "SD" / "DISKS" / GAMES_IMAGE)
+        require("FROTZ.ARM" in records, "Games interpreter is missing")
+        verify_program(records.pop("FROTZ.ARM"), games["frotz"], "FROTZ.ARM")
+        for name, (length, _, _) in STORIES.items():
+            data = records.pop(name, b"")
+            require(data == record_data(validate_story(name, data[:length])),
+                    f"incorrect binary padding for {name}")
+        require(records == {"README.TXT": record_data(GUIDE), "NOTICES.TXT": record_data(NOTICES)},
+                "incorrect Games inventory or records")
     return info
 
 
@@ -275,6 +312,8 @@ def verify_release(root):
         expected |= set(NATIVE_KIT_DOCS)
     if info.get("native_toolchain") == NATIVE_TOOLCHAIN:
         expected |= set(DEVELOPMENT_KIT_DOCS)
+    if info.get("games") is not None:
+        expected |= GAMES_KIT_FILES
     require(actual == expected,
             f"release inventory differs (missing {sorted(expected - actual)}, extra {sorted(actual - expected)})")
     recorded = (root / "SHA256SUMS").read_bytes()
@@ -288,9 +327,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("stage", "source", "verify"))
     parser.add_argument("directory", nargs="?")
+    parser.add_argument("--base-only", action="store_true")
     args = parser.parse_args()
     if args.action == "stage":
-        local_release()
+        local_release(args.base_only)
     elif args.action == "source":
         source_release()
     else:

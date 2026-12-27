@@ -98,6 +98,10 @@ The guest compatibility track adds a Z80 execution environment with separate 64 
 
 [Feature roadmap](feature-plan.md): FEAT-01 (configurable multi-emulation console, default 80x25), FEAT-02 (resident break monitor and disk swapping), and FEAT-03 (hot-pluggable USB disk images). These are independently reviewable feature workstreams alongside the native development tools.
 
+## Optional add-ons
+
+[Add-on roadmap](addon-plan.md): ADDON-01 (native Z-machine interpreter and Zork I/II on a dedicated games disk, proposed E:) and ADDON-02 (native MicroEMACS on the existing B: applications disk with VT52/VT102/VT320/ADM-3A full-screen support). These are separately reviewable add-ons; ADDON-02 builds on the native CLIB and FEAT-01 console interfaces, without requiring ADDON-01 or the remaining system features.
+
 ## Defect tracking
 
 [Bug register](bugs.md) tracks open defects independently of numbered tasks and features.

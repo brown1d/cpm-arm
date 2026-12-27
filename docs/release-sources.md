@@ -2,6 +2,8 @@
 
 `make release` produces a private, locally assembled SD kit. Its kernel links the Digital Research-derived CP/M-M3 BDOS and CCP. The build also compiles Digital Research ED, PIP and STAT from the pinned local archive and places them on drive A. The kit includes the library notices and the firmware license. Keep the locally linked kernel, Digital Research utility binaries, the CP/M-M3 archive and the historical prebuilt binaries out of distributions.
 
+The optional Games disk contains Frotz 2.55 under GPL-2.0-or-later and Zork I and II story builds from the MIT-licensed Infocom source code. The source kit includes the Frotz source archive, the CP/M port, the pinned story builds and the licence. [Games source revisions and reproducible assembly](games.md)
+
 `make release-source` stages a versioned source directory with project sources, build instructions and the pinned Circle source archive. The Raspberry Pi firmware license is included for reference. The source directory excludes the CP/M-M3 archive and extracted sources, linked kernels, historical prebuilt files, firmware binaries, and disk images.
 
 | Component | Revision and notice |

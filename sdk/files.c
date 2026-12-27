@@ -125,6 +125,17 @@ int fclose(FILE *f)
     return status;
 }
 
+int cpm_discard_output(FILE *f)
+{
+    if (!f || !f->used || f->console || !f->writing) return failed(NULL, EBADF);
+    struct fcb cleanup = {.name = f->fcb.name};
+    unsigned closed = file_call(FILE_CLOSE, &f->fcb);
+    unsigned removed = file_call(FILE_DELETE, &cleanup);
+    f->used = false;
+    int synced = cpm_sync();
+    return closed > 3 || removed > 3 || synced ? failed(f, EIO) : 0;
+}
+
 void cpm_close_streams(void)
 {
     for (unsigned i = 3; i < SLOT_COUNT; ++i) if (slots[i].used) fclose(slots + i);

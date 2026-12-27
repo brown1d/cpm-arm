@@ -1,4 +1,7 @@
 PY = python3
+ifneq ($(BASE_ONLY),1)
+OPTIONAL_GAMES = games
+endif
 # Use the Pi 3 system timer on hardware and under QEMU.
 # Circle consumes the kernel reservation in both startup.S and its C++ memory
 # code. The linker independently limits the actual image to below the TPA.
@@ -137,11 +140,11 @@ qemu: qemu-boot qemu-console
 qemu-boot qemu-console: bootdir build/entry.bin
 	$(PY) tools/qemu.py $(@:qemu-%=%)
 qemu-storage: bootdir build/entry.bin disks
-	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_storage.py
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_storage.py
 qemu-ccp: bootdir build/entry.bin disks
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_ccp.py ccp
-qemu-interactive: bootdir build/entry.bin disks apps
-	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_ccp.py interactive
+qemu-interactive: bootdir build/entry.bin disks apps $(OPTIONAL_GAMES)
+	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_ccp.py $(if $(OPTIONAL_GAMES),interactive-games $(if $(GAMES_DISK),"$(GAMES_DISK)"),interactive)
 qemu-dr-interactive: qemu-interactive
 qemu-native: bootdir build/entry.bin disks apps build/apps/ABITEST.ARM
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_native.py
@@ -151,8 +154,8 @@ qemu-phase09-utilities: bootdir build/entry.bin disks phase09-apps
 qemu-dr-utilities: bootdir build/entry.bin disks apps
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_dr_utilities.py
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_extra_utilities.py
-release: bootdir apps sdk build/apps/ABITEST.ARM
-	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/release.py stage
+release: bootdir apps sdk build/apps/ABITEST.ARM $(OPTIONAL_GAMES)
+	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/release.py stage $(if $(OPTIONAL_GAMES),,--base-only)
 release-source:
 	$(PY) tools/release.py source
 verify:
@@ -200,7 +203,7 @@ sdk: build/sdk/CLIB.A build/sdk/CRT0.O build/sdk/HEAD.O
 build/sdk/%.o: sdk/%.c $(wildcard sdk/include/*.h) apps/arm/utility.h
 	@mkdir -p $(@D)
 	arm-none-eabi-gcc $(SDK_FLAGS) -c $< -o $@
-build/sdk/utility.o: apps/arm/utility.c apps/arm/utility.h $(wildcard sdk/include/*.h)
+build/sdk/utility.o: apps/arm/utility.c apps/arm/utility.h cpm/arm_abi.h $(wildcard sdk/include/*.h)
 	@mkdir -p $(@D)
 	arm-none-eabi-gcc $(SDK_FLAGS) -c $< -o $@
 build/sdk/aeabi.o: sdk/aeabi.S
@@ -276,3 +279,34 @@ build/apps/TERMTEST.ARM: build/apps/terminal_probe.o build/apps/start.o build/ap
 .PHONY: qemu-terminal
 qemu-terminal: bootdir build/entry.bin disks $(TERMINAL_APPS)
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_terminal.py
+
+FROTZ_INPUT = vendor/frotz-2.55.tar.gz
+FROTZ_DIR = build/frotz/frotz-2.55
+FROTZ_OBJECTS = $(addprefix build/frotz/,buffer.o err.o fastmem.o files.o hotkey.o input.o main.o math.o missing.o object.o process.o quetzal.o random.o redirect.o screen.o sound.o stream.o table.o text.o variable.o)
+FROTZ_FLAGS = $(filter-out -Werror,$(SDK_FLAGS)) -DNO_BLORB -DNO_STRDUP -D__UNIX_PORT_FILE \
+              -include stdbool.h -include string.h -I$(FROTZ_DIR)/src/common
+
+.PHONY: frotz
+frotz: build/frotz/FROTZ.ARM
+
+build/frotz/source: $(FROTZ_INPUT) apps/frotz/upstream.patch tools/games.py
+	$(PY) tools/games.py prepare
+build/frotz/%.o: build/frotz/source $(wildcard sdk/include/*.h)
+	arm-none-eabi-gcc $(FROTZ_FLAGS) -c $(FROTZ_DIR)/src/common/$*.c -o $@
+build/frotz/cpm.o: apps/frotz/cpm.c build/frotz/source cpm/terminal_abi.h $(wildcard sdk/include/*.h)
+	arm-none-eabi-gcc $(FROTZ_FLAGS) -Werror -c $< -o $@
+build/frotz/FROTZ.ARM: build/sdk/HEAD.O build/sdk/CRT0.O build/frotz/cpm.o $(FROTZ_OBJECTS) build/sdk/CLIB.A sdk/cpm.ld
+	arm-none-eabi-ld --gc-sections -T sdk/cpm.ld -Map $@.map $(filter-out sdk/cpm.ld,$^) -o $@.elf
+	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
+
+.PHONY: games games-disk check-games qemu-games games-hitch
+games: frotz
+	$(PY) tools/games.py stories
+games-disk: games
+	$(PY) tools/games.py stage
+check-games: games
+	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/games.py check
+games-hitch: $(if $(GAMES_DISK),,games)
+	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/games.py hitch "$(STORY)" $(if $(GAMES_DISK),"$(GAMES_DISK)")
+qemu-games: bootdir build/entry.bin disks games
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_games.py

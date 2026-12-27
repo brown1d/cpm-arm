@@ -43,7 +43,7 @@ bool parse_name(const char **text, struct file_name *name)
     const char *p = skip_spaces(*text);
     name->drive = default_drive;
     if (p[0] && p[1] == ':') {
-        if (*p < 'A' || *p > 'D')
+        if (*p < 'A' || *p >= 'A' + CPM_ARM_DRIVE_COUNT)
             return false;
         name->drive = *p - 'A' + 1;
         p += 2;

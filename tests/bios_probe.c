@@ -40,6 +40,9 @@ int cpm_bios_probe(uintptr_t (*call)(unsigned, uintptr_t, uintptr_t), unsigned c
     CHECK(call(M3_SETSEC, CPM_DISK_SPT - 1, 0) == 0);
     CHECK(call(M3_WRITE, 3, 0) == 1);
     CHECK(call(M3_WRITE, 1, 0) == 0 && call(M3_FLUSH, 0, 0) == 0);
+    CHECK(call(M3_SELDSK, 'E' - 'A', 0) != 0);
+    CHECK(call(M3_WRITE, 1, 0) == 0 && call(M3_FLUSH, 0, 0) == 0);
+    CHECK(call(M3_SELDSK, 0, 0) != 0);
     CHECK(call(M3_SETIO, 0x55, 0) == 0);
     CHECK(call(M3_WBOOT, 0, 0) == 0 && call(M3_GETIO, 0, 0) == 0x55);
     memset(dma, 0xcc, CPM_DISK_RECORD_BYTES);

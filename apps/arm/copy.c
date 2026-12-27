@@ -7,7 +7,7 @@ static unsigned char records[CPM_DISK_SPT][CPM_DISK_RECORD_BYTES];
 static bool parse_drive(const char **args, unsigned *drive)
 {
     const char *text = skip_spaces(*args);
-    if (*text < 'A' || *text > 'D' || text[1] != ':')
+    if (*text < 'A' || *text >= 'A' + CPM_DRIVE_COUNT || text[1] != ':')
         return false;
     *drive = *text - 'A';
     *args = skip_spaces(text + 2);
@@ -52,7 +52,7 @@ void app_main(void *basepage)
     unsigned destination, source;
     if (!parse_drive(&args, &destination) || *args++ != '=' ||
         !parse_drive(&args, &source) || *args || !destination || source == destination) {
-        report("COPY", "use COPY D:=C: with a distinct destination on B:, C: or D:");
+        report("COPY", "use COPY D:=C: with a distinct destination on B: through E:");
         return;
     }
 

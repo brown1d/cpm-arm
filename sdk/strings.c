@@ -39,6 +39,14 @@ char *strncpy(char *dst, const char *src, size_t n)
 
 char *strcat(char *dst, const char *src) { strcpy(dst + strlen(dst), src); return dst; }
 
+char *strncat(char *dest, const char *source, size_t count)
+{
+    char *end = dest + strlen(dest);
+    while (count-- && *source) *end++ = *source++;
+    *end = '\0';
+    return dest;
+}
+
 char *strchr(const char *s, int c)
 {
     do {

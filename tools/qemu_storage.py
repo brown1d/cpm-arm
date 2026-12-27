@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from disks import DRIVES, OUTPUT, RECORD_BYTES, RECORDS_PER_TRACK, TRACKS
+from disks import DRIVES, GAMES_IMAGE, GAMES_INI, OUTPUT, RECORD_BYTES, RECORDS_PER_TRACK, TRACKS
 from project import BOOT, validate
 from qemu import regression
 
@@ -71,10 +71,10 @@ def main():
         cases = (
             ("full", images, False, [
                 f"DISK {drive}: read/write sample={fingerprint}" for drive, fingerprint in expected.items()
-            ]),
+            ] + ["DISK E: missing"]),
             ("partial", {DRIVES["A"]: images[DRIVES["A"]], DRIVES["B"]: truncated}, True, [
                 f"DISK A: read-only sample={expected['A']}", "DISK B: wrong image size",
-                "DISK C: missing", "DISK D: missing"
+                "DISK C: missing", "DISK D: missing", "DISK E: missing"
             ]),
             ("missing-a", {DRIVES["B"]: images[DRIVES["B"]]}, False, [
                 "DISK A: missing (image)"
@@ -89,6 +89,55 @@ def main():
             card.truncate(64 * 1024 * 1024)
         mtools("mformat", "-i", rejected, "-c", "4", "::")
         check_card("fat16", rejected, ["DISK A: unavailable (expected FAT32)"])
+        from qemu_ccp import command, independent_names
+        from disks import image_bytes
+        from qemu import CCP_PROMPT
+
+        config = work / "CPM.INI"
+        config.write_text(GAMES_INI, encoding="ascii")
+        games = work / "games.dsk"
+        marker = b"CP/M-ARM drive E marker\r\n"
+        games.write_bytes(image_bytes({"MARKER.TXT": marker}))
+        mounted = [f"DISK {drive}: read/write sample={fingerprint}"
+                   for drive, fingerprint in expected.items()]
+        for case, fixture in (("mapped-missing", None), ("truncated", truncated),
+                              ("read-only", games), ("writable", games)):
+            card = work / f"e-{case}.img"
+            files = {**images, GAMES_IMAGE: fixture} if fixture is not None else images
+            make_card(card, files, config=config)
+            status = {"mapped-missing": "missing", "truncated": "wrong image size",
+                      "read-only": f"read-only sample={sample(games)}",
+                      "writable": f"read/write sample={sample(games)}"}[case]
+            if case == "read-only":
+                mtools("mattrib", "-i", card, "+r", f"::/DISKS/{GAMES_IMAGE}")
+            if case in ("mapped-missing", "truncated"):
+                check_card("e-" + case, card, [*mounted, "DISK E: " + status])
+                continue
+
+            def dialogue(proc, selector, transcript):
+                def send(text, prompt=b"\r\nE>"):
+                    return command(proc, selector, transcript, text + b"\r", prompt)
+
+                send(b"E:")
+                if marker not in send(b"TYPE MARKER.TXT"):
+                    raise ValueError("E: did not read its own marker")
+                if case == "writable":
+                    send(b"REN NEW.TXT=MARKER.TXT")
+                    if marker not in send(b"TYPE NEW.TXT"):
+                        raise ValueError("E: did not read the renamed file")
+                send(b"A:", CCP_PROMPT)
+
+            regression("ccp", card=card, expected_storage=[*mounted, "DISK E: " + status],
+                       dialogue=dialogue, log=Path(f"build/storage-e-{case}-uart.log"))
+            for name, original in files.items():
+                readback = work / f"{case}-{name}"
+                mtools("mcopy", "-i", card, f"::/DISKS/{name}", readback)
+                if case == "writable" and name == GAMES_IMAGE:
+                    if independent_names(readback) != ["NEW.TXT"]:
+                        raise ValueError("rename on E: did not persist")
+                elif readback.read_bytes() != original.read_bytes():
+                    raise ValueError(f"E: test changed {name}")
+            print(f"PASS raspi3b storage e-{case}")
 
 
 if __name__ == "__main__":

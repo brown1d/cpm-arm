@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "../cpm/arm_abi.h"
 #include "disk_geometry.h"
 #include "terminal.h"
 
@@ -11,7 +12,7 @@
 extern "C" {
 #endif
 
-enum { CPM_DRIVE_COUNT = 4, CPM_DISK_PATH_MAX = 96, CPM_INI_MAX = 1024 };
+enum { CPM_DRIVE_COUNT = CPM_ARM_DRIVE_COUNT, CPM_DISK_PATH_MAX = 96, CPM_INI_MAX = 1024 };
 
 typedef enum {
     CPM_DISK_OK = 0,

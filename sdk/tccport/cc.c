@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "libtcc.h"
+#include "../../cpm/arm_abi.h"
 
 static const char usage[] = "Use CC -C FILE.C [-O FILE.O] [-I A:] or CC -V";
 
@@ -30,7 +31,8 @@ int main(int argc, char **argv)
         size_t n = strlen(value);
         if (!strcmp(argv[i], "-O") && n >= 3 && n < sizeof output && !strcmp(value + n - 2, ".O"))
             strcpy(output, value);
-        else if (!strcmp(argv[i], "-I") && n == 2 && value[0] >= 'A' && value[0] <= 'D' && value[1] == ':')
+        else if (!strcmp(argv[i], "-I") && n == 2 && value[0] >= 'A' &&
+                 value[0] < 'A' + CPM_ARM_DRIVE_COUNT && value[1] == ':')
             include = value;
         else { puts(usage); return 1; }
     }

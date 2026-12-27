@@ -7,10 +7,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-from disks import DRIVES, record_data
+from disks import DRIVES, GAMES_IMAGE, record_data
+from games import inspect_disk
 from project import IMAGE, digest, require
 from qemu import BOOT_END, CCP_PROMPT, regression
 from qemu_ccp import run_commands
+from qemu_games import check_installed, verify_saves
 from qemu_storage import make_card, mtools
 from qemu_utilities import ask
 from release import DR_UTILITY_SET, SD_BOOT, extract, names_on_disk, release_path, verify_release
@@ -21,7 +23,8 @@ def main(argument):
     info = verify_release(root)
     version = info["build_id"]
     sd = root / "SD"
-    images = {name: sd / "DISKS" / name for name in DRIVES.values()}
+    drives = {**DRIVES, "E": GAMES_IMAGE} if info.get("games") else DRIVES
+    images = {name: sd / "DISKS" / name for name in drives.values()}
     evidence = Path("build/release-evidence") / root.name
     evidence.mkdir(parents=True, exist_ok=True)
     note = f"Release persistence check {version}.\r\n".encode("ascii")
@@ -43,6 +46,8 @@ def main(argument):
 
         def dialogue(proc, selector, transcript):
             run_commands(proc, selector, transcript, names_a, names_b, readme)
+            if info.get("games"):
+                check_installed(proc, selector, transcript)
 
             def send(text, expected, prompt=CCP_PROMPT):
                 ask(proc, selector, transcript, text, expected, prompt)
@@ -102,6 +107,8 @@ def main(argument):
             require(transcript.count(BOOT_END) == 1, "unexpected reset before cold boot")
 
         def cold(proc, selector, transcript):
+            if info.get("games"):
+                check_installed(proc, selector, transcript, restoring=True)
             ask(proc, selector, transcript, b"TYPE D:NOTE.TXT\r", note)
             if native_toolchain:
                 ask(proc, selector, transcript, b"C:DEMO DAVID\r", b"Hello, DAVID")
@@ -114,7 +121,7 @@ def main(argument):
                    kernel=sd / IMAGE, identifier=version)
 
         after = {}
-        for drive, name in DRIVES.items():
+        for drive, name in drives.items():
             copied = work / name
             mtools("mcopy", "-i", card, f"::/DISKS/{name}", copied)
             after[name] = digest(copied)
@@ -127,6 +134,8 @@ def main(argument):
                 if drive == "D" and digital_research:
                     lower = extract(root, copied, "LOWER.TXT", work / "lower-note")
                     require(lower == record_data(note.lower()), "PIP lowercase copy differs")
+            elif drive == "E":
+                verify_saves(inspect_disk(images[name]), inspect_disk(copied))
             else:
                 require(after[name] == before[name], f"unexpected write to drive {drive}")
 

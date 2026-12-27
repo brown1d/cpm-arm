@@ -20,6 +20,8 @@ Release build `p10-938fcbaf0811` was exercised with QEMU 11.1.2 on macOS and che
 | SIZEARM, RELOC and resident DDT-ARM | QEMU passes GNU size comparison, two load addresses, malformed input rejection, ARM and Thumb entry and software stops, and native target return across BDOS | Unrun | Unsupported | Unsupported |
 | CLIB and native TinyCC | QEMU passes native compile/link/run, GNU/native object and archive exchange, native runtime C rebuild, file-record checks and cold boot. macOS, native Linux and Linux container GNU sample images are byte-identical. | Unrun | Unsupported | Unsupported |
 | FEAT-01 HDMI terminal | Host and QEMU pass screen cells, attributes, editing, reply ownership, USB cursor/keypad input, geometry fallback and a framebuffer pixel comparison. [Terminal commands](terminal.md) | Unrun | Unsupported | Unsupported |
+| ADDON-01 Games disk | QEMU passed native Frotz play for both licensed story builds, Quetzal save and cold restore, full and read-only E:, invalid data and 80×25, 80×24 and 40×20 status layouts. cpmtools independently checked the disk records. [Games commands and evidence](games.md) | Unrun | Unsupported | Unsupported |
+| ADDON-01 private Hitchhiker’s import | Host import and rejection cases checked with an original diagnostic fixture. The actual commercial story was unavailable for a play test. [Private import](games.md#the-hitchhikers-guide-to-the-galaxy) | Unrun | Unrun | Unrun |
 | Confirmed sync and cold-boot persistence | Pass for QEMU serial boot and a second QEMU process using the same writable card image | Unrun | Unrun | Unrun |
 | Physical firmware, HDMI and USB keyboard, then serial-only cold boot | Unrun in a physical environment. QEMU uses UART and its own boot stub. | Unrun | Unrun | Unrun |
 

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.disks import DRIVES, INI, RECORD_BYTES, image_bytes, seeds
+from tools.disks import DRIVES, GAMES_IMAGE, GAMES_INI, RECORD_BYTES, image_bytes, seeds
 
 
 class BiosTests(unittest.TestCase):
@@ -27,14 +27,15 @@ class BiosTests(unittest.TestCase):
             root = Path(tmp)
             images = root / "DISKS"
             images.mkdir()
-            (root / "CPM.INI").write_text(INI, encoding="ascii")
-            for drive, name in DRIVES.items():
+            (root / "CPM.INI").write_text(GAMES_INI, encoding="ascii")
+            drives = {**DRIVES, "E": GAMES_IMAGE}
+            for drive, name in drives.items():
                 (images / name).write_bytes(image_bytes(seeds(drive)))
 
             subprocess.run(["build/test-m3-bios", root], check=True)
 
-            for drive, name in DRIVES.items():
+            for drive, name in drives.items():
                 expected = image_bytes(seeds(drive))
-                if drive == "A":
+                if drive in "AE":
                     expected[-RECORD_BYTES:] = b"\x6d" * RECORD_BYTES
                 self.assertTrue((images / name).read_bytes() == expected, f"Unexpected writes on {drive}")

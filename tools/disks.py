@@ -46,6 +46,7 @@ SDK_FILES.update({f"{name.upper()}.H": f"sdk/include/{name}.h" for name in SDK_H
 NATIVE_SOURCES = {"DEVHELLO.S": "hello.s", "PRINT.S": "print.s", "MORE.S": "more.s"}
 FORMAT = "cpm-arm"
 DRIVES = {"A": "SYSTEM.DSK", "B": "APPS.DSK", "C": "USER.DSK", "D": "DEV.DSK"}
+GAMES_IMAGE = "GAMES.DSK"
 README = b"CP/M-ARM system disk\r\nThis is the drive A disk fixture.\r\n"
 DISKDEFS = f"""diskdef {FORMAT}
   seclen {RECORD_BYTES}
@@ -60,6 +61,8 @@ end
 """
 INI = "[drives]\n" + "".join(f"{drive}=/DISKS/{name}\n" for drive, name in DRIVES.items())
 TERMINAL_INI = INI + "\n[console]\nterminal=VT102\ncolumns=80\nrows=25\n"
+GAMES_INI = INI + f"E=/DISKS/{GAMES_IMAGE}\n"
+GAMES_TERMINAL_INI = GAMES_INI + TERMINAL_INI[len(INI):]
 
 
 def geometry_header():

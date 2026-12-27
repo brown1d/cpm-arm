@@ -1,0 +1,123 @@
+--- a/src/common/fastmem.c
++++ b/src/common/fastmem.c
+@@ -25,6 +25,8 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include "frotz.h"
++#include <cpm.h>
++extern zword cpm_restore_save(FILE *, FILE *);
+ 
+ #ifndef MSDOS_16BIT
+ 
+@@ -886,7 +888,7 @@
+ 		/* Open game file */
+ 		if ((gfp = fopen(new_name, "rb")) == NULL)
+ 			goto finished;
+-		success = restore_quetzal(gfp, story_fp);
++		success = cpm_restore_save(gfp, story_fp);
+ 		if ((short) success >= 0) {
+ 			/* Close game file */
+ 			fclose (gfp);
+@@ -1126,17 +1128,21 @@
+ 		f_setup.save_name = strdup(new_name);
+ 
+ 		/* Open game file */
+-		if ((gfp = fopen(new_name, "wb")) == NULL)
++		if ((gfp = fopen(new_name, "wb")) == NULL) {
++			print_string("Cannot create save (write protected or full disk)\n");
+ 			goto finished;
+-
+-		success = save_quetzal(gfp, story_fp);
+-
+-		/* Close game file and check for errors */
+-		if (fclose(gfp) == EOF || ferror(story_fp)) {
++		}
++		if (!save_quetzal(gfp, story_fp) || ferror(gfp) || ferror(story_fp)) {
++			if (cpm_discard_output(gfp))
++				print_string("Cannot remove temporary save file\n");
+ 			print_string("Error writing save file\n");
+ 			goto finished;
+ 		}
+-		/* Success */
++		if (fclose(gfp) == EOF) {
++			print_string("Cannot publish or sync save file\n");
++			goto finished;
++		}
++		print_string("Save synced\n");
+ 		success = 1;
+ 	}
+ 
+--- a/src/common/frotz.h
++++ b/src/common/frotz.h
+@@ -599,6 +599,27 @@
+ #define CODE_WORD(v)      { v = ((zword) pcp[0] << 8) | pcp[1]; pcp += 2; }
+ #define GET_PC(v)         { v = pcp - zmp; }
+ #define SET_PC(v)         { pcp = zmp + v; }
++
++/* Keep memory and instruction access inside the loaded story on CP/M. */
++extern zbyte *cpm_story_address(long, unsigned, int);
++#undef LOW_BYTE
++#undef LOW_WORD
++#undef HIGH_WORD
++#undef SET_BYTE
++#undef SET_WORD
++#undef CODE_BYTE
++#undef CODE_WORD
++#undef SET_PC
++#define LOW_BYTE(a,v)  { (v) = *cpm_story_address((a), 1, 0); }
++#define LOW_WORD(a,v)  { const zbyte *p_ = cpm_story_address((a), 2, 0); \
++                         (v) = ((zword)p_[0] << 8) | p_[1]; }
++#define HIGH_WORD(a,v) LOW_WORD(a,v)
++#define SET_BYTE(a,v)  { *cpm_story_address((a), 1, 1) = (v); }
++#define SET_WORD(a,v)  { zbyte *p_ = cpm_story_address((a), 2, 1); \
++                         p_[0] = hi(v); p_[1] = lo(v); }
++#define CODE_BYTE(v)   { LOW_BYTE(pcp - zmp, v); ++pcp; }
++#define CODE_WORD(v)   { LOW_WORD(pcp - zmp, v); pcp += 2; }
++#define SET_PC(v)      { pcp = cpm_story_address((v), 1, 0); }
+ 
+ #endif /* !defined (AMIGA) && !defined (MSDOS_16BIT) */
+ 
+--- a/src/common/quetzal.c
++++ b/src/common/quetzal.c
+@@ -162,5 +162,5 @@
+ 
+ 		/* Handle chunk body. */
+-		if (ifzslen < currlen)	/* Chunk goes past EOF?! */
++		if (ifzslen < currlen || ifzslen - currlen < (currlen & 1))	/* Chunk goes past EOF?! */
+ 			return 0;
+ 		skip = currlen & 1;
+@@ -283,5 +283,5 @@
+ 					--tmpl;	/* Point at result byte. */
+ 					/* Sanity check on result variable... */
+-					if (zmp[tmpl] != (zbyte) x) {
++					if (tmpl >= (zlong)story_size || zmp[tmpl] != (zbyte) x) {
+ 						print_string
+ 						    ("Save-file has wrong variable number on stack (possibly wrong game version?)\n");
+@@ -289,4 +289,6 @@
+ 					}
+ 				}
++				if (tmpl >= (zlong)story_size)
++					return fatal;
+ 				*--sp = (zword) (tmpl >> 9);	/* High part of PC */
+ 				*--sp = (zword) (tmpl & 0x1FF);	/* Low part of PC */
+@@ -312,4 +314,6 @@
+ 					return fatal;
+ 
++				if (tmpw > STACK_SIZE - y)
++					return fatal;
+ 				tmpw += y;	/* Amount of stack + number of locals. */
+ 				if (sp - stack <= tmpw) {
+@@ -350,5 +354,5 @@
+ 						/* Copy story file to memory during the run. */
+ 						--currlen;
+-						if ((x = get_c(svf)) == EOF)
++						if ((x = get_c(svf)) == EOF || x + 1 > z_header.dynamic_size - i)
+ 							return fatal;
+ 						for (;
+@@ -363,5 +367,5 @@
+ 								    (zbyte) y;
+ 					} else {	/* Not a run. */
+-					if ((y = get_c(stf)) == EOF)
++					if (i >= z_header.dynamic_size || (y = get_c(stf)) == EOF)
+ 						return fatal;
+ 					zmp[i] = (zbyte) (x ^ y);

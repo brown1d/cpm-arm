@@ -4,7 +4,7 @@ Track observed defects separately from the [feature roadmap](feature-plan.md) an
 
 | ID | Summary | Status | Proposed priority |
 |---|---|---|---|
-| BUG-01 | ENTER repeats continuously after release until another key is pressed | Open — still reproducible on physical Pi | High |
+| BUG-01 | ENTER repeats continuously after release until another key is pressed | Closed — user reports it appears resolved with FEAT-01 | High |
 
 ## BUG-01 — Stuck ENTER key repeat
 
@@ -14,7 +14,7 @@ Track observed defects separately from the [feature roadmap](feature-plan.md) an
 
 **Impact:** The console may repeatedly submit unintended command lines or input to a running application, making interactive operation unreliable.
 
-**Environment:** Reported on the CP/M-ARM console. The original report did not identify the build, keyboard model or USB connection. The host reproduced a USB report failure that leaves ENTER repeating. The user reports that the physical symptom still occurs after the host/QEMU work. The user staged and copied local kit `p10-ee3ba6c2b5e2-2dd6d72be6a5` to the Pi card. The keyboard model and a UART/HID capture remain pending. The cause of the remaining physical symptom is unconfirmed.
+**Environment:** Reported on the CP/M-ARM console. The host reproduced a USB report failure that leaves ENTER repeating. The symptom persisted on the user's Pi after installing kit `p10-ee3ba6c2b5e2-2dd6d72be6a5`. The user now reports that it appears resolved with the FEAT-01 terminal emulator. The exact build used for the latest observation, keyboard model, full hardware test results and physical root cause are unconfirmed.
 
 ### Reproduction procedure
 
@@ -37,6 +37,8 @@ Run `make test-keyboard` for the fault injection and `make qemu-keyboard` for em
 - A host or instrumented keyboard regression exercises a rapid ENTER tap, hold/release, repeated taps, stale timer callbacks and key changes; no new ENTER bytes are generated after processing release (already queued bytes must be distinguishable).
 - QEMU USB keyboard tests verify one logical CR for a tap, repeat while held where supported, cessation on release without another key, and normal repeat for printable keys. Existing console, CCP and native utility tests remain passing.
 - Physical Pi testing repeats at least 100 ENTER taps and hold/release cycles while idle and running a command, observes several repeat intervals after release, and verifies that no unexpected ENTER submissions persist. Test unplug/reconnect and a second keyboard where available.
-- Record exact build ID, reproduction evidence, confirmed cause, fix files, commands, results and remaining checks in `docs/progress.md`. Mark the bug closed only after the original physical symptom has been verified absent; emulator-only success is not sufficient.
+- Record the build ID, reproduction evidence, confirmed cause, fix files and test results in `docs/progress.md` when available.
+
+Closed at the user's request based on their observation with FEAT-01. The 100-tap hardware procedure above remains available if the symptom returns.
 
 **On an older build:** If another key stops the repetition, record that in the Pi transcript. If USB input stops entirely, try reconnecting the keyboard and continue over serial if available.

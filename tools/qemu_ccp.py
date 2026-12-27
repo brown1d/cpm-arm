@@ -45,7 +45,7 @@ def listing(result):
     names = []
     # CCP presents padded 8.3 fields after a drive label and between colons.
     for line in result.decode("ascii").splitlines():
-        if not re.match(r"^[A-D]: ", line):
+        if not re.match(r"^[A-E]: ", line):
             continue
         for field in line.split(":")[1:]:
             field = field.lstrip()
@@ -95,7 +95,7 @@ def card_digest(path):
         return hashlib.file_digest(card, "sha256").digest()
 
 
-def main(mode):
+def main(mode, private_games=None):
     validate(BOOT)
     tools = ["mformat", "mmd", "mcopy"]
     if mode == "ccp":
@@ -108,6 +108,18 @@ def main(mode):
     with tempfile.TemporaryDirectory(dir="build") as tmp:
         work = Path(tmp)
         card = work / "card.img"
+        if mode == "interactive-games":
+            from disks import GAMES_IMAGE, GAMES_TERMINAL_INI, IMAGE_BYTES
+            from games import games_disk
+            config = work / "CPM.INI"
+            config.write_text(GAMES_TERMINAL_INI, encoding="ascii")
+            games = Path(private_games) if private_games else games_disk()
+            if games.stat().st_size != IMAGE_BYTES:
+                raise ValueError("use an 8 MiB CP/M-ARM Games disk")
+            make_card(card, {**fixtures, DRIVES["A"]: generate_dr(), GAMES_IMAGE: games},
+                      config=config)
+            return subprocess.call(qemu_command("mon:stdio") +
+                                   ["-drive", f"if=sd,format=raw,file={card}"])
         if mode in ("interactive", "dr-interactive"):
             make_card(card, {**fixtures, DRIVES["A"]: generate_dr()})
             return subprocess.call(qemu_command("mon:stdio") +
@@ -145,6 +157,6 @@ def main(mode):
 
 if __name__ == "__main__":
     try:
-        raise SystemExit(main(sys.argv[1]))
+        raise SystemExit(main(*sys.argv[1:]))
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error)) from None

@@ -29,17 +29,25 @@ The user first reported a rainbow splash stall and later reported a keyboard lay
 
 Phases 14–18 ship SIZEARM, RELOC, resident DDT execution, CLIB and TinyCC. Run `make qemu-devtools qemu-sdk` for runtime, debugger and cross-toolchain checks. The SDK includes the same `CRT0.O` and `CLIB.A` as the CP/M disk. GCC on macOS and Linux, and GCC in the pinned container, generated identical sample images. The native suite recompiled the runtime C modules and rebuilt the archive with ARARM using the shared low-level helper object. See the [tool guide](development.md) and [SDK reference](../sdk/README.md). Next checks are physical Pi acceptance and a second-generation TinyCC bootstrap. Rebuilding the helper assembly on target is also pending.
 
-## Open defects
+## Keyboard regression
 
-BUG-01 still occurs on a physical Pi running the earlier USB report-loss fix. Run `make test-keyboard qemu-keyboard` for the host fault injection and QEMU USB acceptance. Use the [bug register](bugs.md) to run the original reproduction on a spare Pi card and record the keyboard, build and UART transcript. Keep BUG-01 open until that hardware check passes.
+BUG-01 is closed at the user's request after they reported that the symptom appears resolved with FEAT-01. Run `make test-keyboard qemu-keyboard` for repeat and release coverage. The hardware reproduction procedure remains in the [bug register](bugs.md).
 
 ## Feature track
 
 FEAT-01 ships the configurable HDMI terminal and TERM. Run `make test-terminal qemu-terminal` for modeled-screen, USB, UART and framebuffer checks. Keep mode and geometry independent, and use the [terminal guide](terminal.md) for the pending Pi acceptance. FEAT-02 and FEAT-03 remain planned. Reuse resident DDT where it fits FEAT-02 and require a CCP boundary for disk mappings. [Feature roadmap](feature-plan.md)
 
+## Add-on track
+
+ADDON-01 adds optional E: with native Frotz and the pinned Zork I and II source builds. `make qemu-games` exercises both titles and Quetzal saves. The next check is a spare-card Pi boot, play and power-cycle restore over HDMI/USB and UART. [Games instructions](games.md)
+
+The private Hitchhiker’s importer needs the user's authorized version 3 story for title-specific play and save acceptance. The import workflow keeps the input Games disk and its saves. [Private import instructions](games.md#the-hitchhikers-guide-to-the-galaxy)
+
+ADDON-02 is also specified but not implemented in the [add-on roadmap](addon-plan.md#addon-02--applications-disk-and-microemacs-full-screen-editor). Reuse B: (APPS.DSK), audit and pin the preferred MicroEMACS 3.6 source, and port it through the native CLIB/ABI with four terminal drivers. Start with the source/runtime audit and raw-console semantics, especially ADM-3A control-key collisions and CP/M Ctrl-C handling. Test geometry independently of personality, cross-drive saves, disposable image upgrades, and real CCP return. No fifth-drive support is needed for ADDON-02. Implementation and physical acceptance are pending.
+
 ## Disk and program architecture
 
-Keep FAT32 below the virtual disk interface. The system has four 8 MiB disk images A through D and a 16 MiB transient program area. Use the audited C sources for BDOS and CCP porting. Reserve .ARM for native programs and .COM for later Z80 emulation. M3 .com files in the upstream tree may be native M3 binaries. The first operating milestone includes DIR, TYPE, a native hello program, ED, PIP and persistence after sync and cold boot. Extra disks, RAM disk, networking and Z80 guest compatibility follow later.
+Keep FAT32 below the virtual disk interface. The system has four base 8 MiB disk images A through D, an optional 8 MiB Games image on E: and a 16 MiB transient program area. Use the audited C sources for BDOS and CCP porting. Reserve .ARM for native programs and .COM for later Z80 emulation. M3 .com files in the upstream tree may be native M3 binaries. The first operating milestone includes DIR, TYPE, a native hello program, ED, PIP and persistence after sync and cold boot. RAM disk, networking and Z80 guest compatibility follow later.
 
 ## Compatibility acceptance
 

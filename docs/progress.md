@@ -237,11 +237,11 @@ Updated `vendor/circle-keyboard-repeat.patch` and added `vendor/circle-hid-repor
 
 Added `tests/keyboard/`, `tools/qemu_keyboard.py` and the Make targets `test-keyboard` and `qemu-keyboard`. The host run passed 100 simulated ENTER taps, held ENTER, keypad ENTER, handover to a printable key, stale timer callbacks, recoverable and terminal HID faults, failed resubmission and removal. The QEMU 11.1.2 raspi3b run passed USB ENTER taps, held ENTER and printable repeat, silence after release and unplug/reconnect while ENTER was held. The serial capture is `build/keyboard-uart.log`. `make -j4 test qemu qemu-keyboard qemu-ccp qemu-native qemu-utilities qemu-toolchain` passed, as did a pristine reapplication of all pinned Circle patches and `git diff --check`.
 
-`make release verify qemu-release` staged and cold-boot tested `build/releases/cpm-arm-local-p10-ee3ba6c2b5e2-2dd6d72be6a5`. Build `p10-ee3ba6c2b5e2` has kernel SHA-256 `636644a50e09f00caeccc1fff6adffb9da2103edb18cc04af1aadda26598fded`. The 100-tap and hold/release checks on the original Pi and keyboard, with idle and active CCP, remain pending. BUG-01 stays open until hardware verification.
+`make release verify qemu-release` staged and cold-boot tested `build/releases/cpm-arm-local-p10-ee3ba6c2b5e2-2dd6d72be6a5`. Build `p10-ee3ba6c2b5e2` has kernel SHA-256 `636644a50e09f00caeccc1fff6adffb9da2103edb18cc04af1aadda26598fded`. The 100-tap and hold/release checks on the original Pi and keyboard, with idle and active CCP, were pending at this stage.
 
 ### BUG-01 physical follow-up
 
-The user reports the original symptom still occurs on physical hardware. The release and card-copy transcript identifies kit `p10-ee3ba6c2b5e2-2dd6d72be6a5`, which contains the earlier fix. The physical issue is open and still needs the keyboard model, USB report capture and repeat output.
+The user reported that the original symptom still occurred on physical hardware with the earlier fix. The release and card-copy transcript identifies kit `p10-ee3ba6c2b5e2-2dd6d72be6a5`. The keyboard model, USB report capture and repeat output were unavailable for that report.
 
 ## 14–18 — Native development system
 
@@ -253,7 +253,7 @@ The user reports the original symptom still occurs on physical hardware. The rel
 
 Automated checks passed with `make -j4 test qemu qemu-keyboard qemu-storage qemu-ccp qemu-native qemu-utilities qemu-toolchain qemu-devtools qemu-sdk check-disks` and the subsequent targeted `make -j4 qemu-devtools qemu-sdk test qemu-native qemu-utilities check-disks`. The QEMU transcripts are `build/devtools-uart.log` and `build/sdk-*-uart.log`. GNU object inspection is recorded in `build/sdk-tinycc-readelf.log`.
 
-Physical Pi acceptance remains pending for the development tools. BUG-01 remains open on the user's Pi and is tracked separately.
+Physical Pi acceptance remains pending for the development tools.
 
 The staged SDK is `build/releases/cpm-arm-sdk-v1-16d117e0d464`. `make sdk-container CONTAINER=podman` passed end to end. The verified SD kit is `build/releases/cpm-arm-local-p10-960dfc162ef8-e2db6c9f8872`, with kernel SHA-256 `562f1bae6c6bb6be3857ffd21e96c30fa413282b02f7d24b844da57ff647601f`. `make release verify qemu-release release-source dr-disk` passed. The staged-kit QEMU suite built the native C demo, ran it, cold-booted the same card, ran it again and independently compared its saved text record. See `build/release-evidence/cpm-arm-local-p10-960dfc162ef8-e2db6c9f8872` for the transcripts and disk hashes.
 
@@ -263,7 +263,7 @@ The staged SDK is `build/releases/cpm-arm-sdk-v1-16d117e0d464`. `make sdk-contai
 
 `make -j4 test qemu qemu-keyboard qemu-storage qemu-ccp qemu-native qemu-utilities qemu-terminal check-disks` passed. Host tests covered four terminal modes across five grid sizes, parser recovery and configuration fallback. QEMU 11.1.2 on `raspi3b` checked the native screen probe, UART fallback and reply ownership, mode-specific USB arrow and keypad input, and the rendered inverse cell. Captures are in `build/terminal-*-uart.log` and `build/terminal-demo.ppm`.
 
-`make release verify qemu-release release-source dr-disk` passed. The verified local kit is `build/releases/cpm-arm-local-p10-8cba5dafed21-b302442784d5`, with kernel SHA-256 `0e27305dd683c1b185dd52508b813e4d0fe497148d36db503198d06ab4bc7e10`. The staged-kit QEMU test checked the default terminal, switched modes and verified disk writes after a cold boot. The source kit is `build/releases/cpm-arm-source-35a8c25cdb49`. Physical HDMI, USB and serial acceptance on a Pi 3 remains pending. BUG-01 remains open separately. [Terminal guide](terminal.md)
+`make release verify qemu-release release-source dr-disk` passed. The verified local kit is `build/releases/cpm-arm-local-p10-8cba5dafed21-b302442784d5`, with kernel SHA-256 `0e27305dd683c1b185dd52508b813e4d0fe497148d36db503198d06ab4bc7e10`. The staged-kit QEMU test checked the default terminal, switched modes and verified disk writes after a cold boot. The source kit is `build/releases/cpm-arm-source-35a8c25cdb49`. Physical HDMI, USB and serial acceptance on a Pi 3 remains pending. [Terminal guide](terminal.md)
 
 ## Digital Research ED command verification
 
@@ -272,3 +272,27 @@ Compared the default ARM editor with the CP/M 2.2 manual's text transfer and dis
 `tools/qemu_dr_utilities.py` compares exact output for counted, backward and partial-line `T`, moving and stationary `P`, and `A`, `nA`, `0A` and `#A`. It exercises full-buffer recovery with `#W` and `#A`, saves new text at the end of a file, and uses cpmtools to compare `.TXT` and `.BAK` records independently. `tools/qemu_release.py` also tests `A`, `T` and `0P` on the packaged ED. The command transcript is `build/ed-cpm22-uart.log`. The operator guide, handoff and release matrix record the scope of the check.
 
 `make -j4 test qemu-utilities qemu-phase09-utilities qemu-ccp qemu-native qemu-terminal check-disks` and `make release verify qemu-release release-source` passed on macOS with QEMU 11.1.2 on `raspi3b`. The verified SD kit is `build/releases/cpm-arm-local-p10-83243e439f4b-2965c5565ad6`, with kernel SHA-256 `e263f15307c54a760a8fc9a80575f81d01f1dbbcdfea1f53aca8d082d294376e`. Physical Pi and historical reference OS runs are pending.
+
+## ADDON-01 — Games disk specification
+
+Added docs/addon-plan.md and linked the planned work from docs/plan.md, docs/handoff.md and README.md. Defined optional E: drive expansion, native Frotz/CLIB port, original authorized Zork I/II story inputs, binary record handling, save persistence and host/QEMU/Pi acceptance. Checked the current A–D drive definitions and upstream Frotz, Z-machine/Quetzal standards and Microsoft Zork source release references. Documentation only: no binaries, game payloads, drive images, build rules or running system were changed. Ran `git diff --check` and a Python local-link check over the new specification and its roadmap references; both passed. No build or runtime tests were run; all ADDON-01 implementation and physical acceptance remain pending.
+
+## BUG-01 — Closure after FEAT-01
+
+Closed BUG-01 at the user's request after they reported that ENTER repeat appears corrected with the FEAT-01 terminal emulator. Updated the bug register, README and handoff. The exact build used for the observation and the full physical test procedure are unrecorded. The earlier HID fault-injection result and the separate physical symptom remain documented. [Bug register](bugs.md#bug-01--stuck-enter-key-repeat)
+
+## ADDON-01 — Native Frotz and optional Games disk
+
+Extended the record disk and BIOS drive capacity through the shared ARM ABI, and updated the native utilities, Digital Research shim and TinyCC drive parsing. The DPH and allocation vectors now include E:. CP/M-M3 already accepts the drive in its CCP and 16-bit BDOS vectors. The host BIOS probe checks independent A: and E: scratch records. `make qemu-storage` passed absent, truncated, read-only and writable E: cases. Reading and renaming on E: preserved A–D byte for byte.
+
+Added `apps/frotz/cpm.c` and `apps/frotz/upstream.patch` for the pinned Frotz 2.55 archive. The port uses CLIB for binary records, transactional saves and console I/O. `sdk/files.c` can discard an unfinished output stream and `sdk/strings.c` supplies `strncat`. Readelf reported ELF32 ARM with entry `0x00400118`. The two Zork builds were regenerated from the pinned MIT source with ZILF/ZAPF 0.10. The assembly step on the pinned Zork II tree used its historical ZAP source. `make check-games` independently extracted and compared the exact payloads and record padding. The standalone E: image is `build/games/games-61bd26f7ffb8/GAMES.DSK`.
+
+`make -j4 test qemu-storage qemu-games check-games qemu-ccp qemu-native qemu-utilities qemu-terminal` passed on QEMU 11.1.2. `make qemu-keyboard qemu-sdk` also passed. With `FROTZ_REFERENCE` set to a macOS build of upstream `dfrotz`, `make qemu-games` compared opening rooms and first movement for the exact same story files. The native tests cover both titles, backward editing of input with Backspace, save confirmation and replacement, restart, cold restore, corrupt stories, mismatched and truncated saves, full and protected media, and ANSI status output at 80×25, 80×24 and 40×20. UART captures are `build/games-*-uart.log`.
+
+`make BASE_ONLY=1 release verify qemu-release` passed with the A–D kit. The Games kit is `build/releases/cpm-arm-local-p10-0d2349fc0f69-341369f5f3e7`, with kernel SHA-256 `422e57e6383daebb61d283dc8e45ad027c2c35f6c9bd52f020b8113de5d8f10a`. The packaged test boots the staged kernel, saves both stories, restores both after cold boot, and independently checks the note and save records. Hardware play and power-cycle acceptance remain pending. [Games instructions and source pins](games.md)
+
+The private `make games-hitch` importer validates the version 3 header, release and serial, binary length, padding and checksum, then copies the story into a new E: image. A scratch test using a project diagnostic fixture verified wrong-header and checksum rejection, exact extraction, repeated import and preservation of the input disk and its saves. The standard and source packages contain the two Zork builds. No authorized Hitchhiker’s story file was available for title-specific acceptance. [Private import instructions](games.md#the-hitchhikers-guide-to-the-galaxy)
+
+## ADDON-02 — Applications disk and MicroEMACS planning
+
+Extended docs/addon-plan.md with the native MicroEMACS port on existing B: (APPS.DSK), preferred historical 3.6 source and licence audit, four FEAT-01 terminal drivers, raw key handling, independent geometry, CP/M text/save semantics, safe disk staging and host/QEMU/Pi acceptance steps. Updated README.md, docs/plan.md and docs/handoff.md. Reused the existing B: mapping, retained ED on A:, and kept ADDON-02 independent of the proposed games disk. Ran `git diff --check` and a Python relative-link check over the add-on roadmap and its references; both passed. Documentation only; no source downloaded, editor built, disk image changed or runtime tests executed. All implementation and hardware checks remain pending.

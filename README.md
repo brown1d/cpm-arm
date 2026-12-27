@@ -54,13 +54,13 @@ For cross-host testing, copy a scratch image and `diskdefs` into a working direc
 
 ## Physical Pi 3B or 3B+ check
 
-Run `make release` and `make verify` to prepare a versioned local SD kit in `build/releases`. The kit includes populated A–D images and the native applications. Follow its `INSTALL.md` for the spare-card and cold-boot checks. `make verify RELEASE_DIR=/path/to/kit` checks a specific pristine kit. Run `make qemu-release` to test a disposable copy of the staged SD files. [Release test matrix](docs/release-matrix.md)
+Run `make release` and `make verify` to prepare a versioned local SD kit in `build/releases`. It includes the populated base images, native applications and the optional Games image. Follow its `INSTALL.md` for the spare-card and cold-boot checks. `make verify RELEASE_DIR=/path/to/kit` checks a specific pristine kit. Run `make qemu-release` to test a disposable copy of the staged SD files. [Release test matrix](docs/release-matrix.md)
 
 For UART capture, power off before connecting a 3.3 V TTL USB serial adapter. Connect GPIO14 TX (physical pin 8) to adapter RX, GPIO15 RX (pin 10) to adapter TX, and common ground (pin 6). Leave adapter power disconnected. Use UART0 PL011 at 115200 baud, 8N1, with no flow control. Disable local echo in the serial terminal. Start capture before power-on, for example with `screen /dev/ttyUSB0 115200`.
 
 The USB keyboard defaults to US QWERTY. To change it, edit `cmdline.txt` in the root of the microSD card and reboot. Use `keymap=FR` for French AZERTY or `keymap=UK` for UK QWERTY. Keep any other options on the same line, separated by spaces. On an existing card, `keymap=US` also selects US QWERTY with the previous Circle kernel.
 
-Confirm the build ID, board and memory followed by READY and the four storage diagnoses on UART. With the generated fixtures, compare the fingerprints to `build/storage-full-uart.log` from `make qemu-storage`. At `A>` on HDMI, run `DIR` and `TYPE README.TXT`, correct a line with Backspace and press Ctrl-C at an empty prompt. Unplug the keyboard and repeat over UART. Cold boot again with only the serial console and record the model and transcript. Boot diagnostics go to UART and post-boot Circle logs stay in its memory buffer.
+Confirm the build ID, board and memory followed by READY and the storage diagnostics on UART. With the generated fixtures, compare the fingerprints to `build/storage-full-uart.log` from `make qemu-storage`. At `A>` on HDMI, run `DIR` and `TYPE README.TXT`, correct a line with Backspace and press Ctrl-C at an empty prompt. Unplug the keyboard and repeat over UART. Cold boot again with only the serial console and record the model and transcript. Boot diagnostics go to UART and post-boot Circle logs stay in its memory buffer.
 
 ## Distribution
 
@@ -78,6 +78,14 @@ The local terminal defaults to VT102 at 80×25. Run `TERM` at the CCP to show th
 
 The resident break monitor and hot-pluggable USB disk images are planned separately. [Feature roadmap](docs/feature-plan.md)
 
-## Known defects
+## Add-ons
 
-Run `make test-keyboard qemu-keyboard` to test USB ENTER release, held-key repeat, report failures, and reconnection. See the [bug register](docs/bugs.md) for the remaining Pi acceptance checks.
+ADDON-01 adds a dedicated E: Games disk with native Frotz and Zork I and II built from the MIT-licensed source. At the CCP, enter `E:` and run `FROTZ ZORK1.Z3` or `FROTZ ZORK2.Z3`. The default local release and interactive QEMU include it. Use `make BASE_ONLY=1 release` for an A–D kit. [Games setup, saves and source pins](docs/games.md)
+
+Use `make games-hitch STORY=/path/to/hitchhiker.z3` to add your authorized version 3 copy of *The Hitchhiker’s Guide to the Galaxy* to a private E: image. [Private import instructions](docs/games.md#the-hitchhikers-guide-to-the-galaxy)
+
+ADDON-02 plans a native MicroEMACS full-screen editor on the existing B: applications disk, supporting VT52, VT102, VT320 and ADM-3A. [Add-on roadmap](docs/addon-plan.md)
+
+## Defect tracking
+
+Run `make test-keyboard qemu-keyboard` to test USB ENTER release, held-key repeat, report failures, and reconnection. The [bug register](docs/bugs.md) records the closure of BUG-01 and retains the Pi reproduction procedure.
