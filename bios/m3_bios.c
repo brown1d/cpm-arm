@@ -62,6 +62,7 @@ uint16_t bios_flush(void)
 
 static void boot(int cold)
 {
+    cpm_console_end_raw();
     boot_status = bios_flush();
     if (cold || !available(selected))
         selected = available(0) ? 0 : CPM_DRIVE_COUNT;
@@ -178,6 +179,7 @@ uintptr_t cpm_bios_call(unsigned function, uintptr_t p1, uintptr_t p2)
         return disks->read_only_mask & (1u << p1) ?
                CPM_ARM_DRIVE_READ_ONLY : CPM_ARM_DRIVE_WRITABLE;
     case CPM_TERM_INFO: case CPM_TERM_SET: case CPM_TERM_CELL: case CPM_TERM_CURSOR:
+    case CPM_TERM_RAW: case CPM_TERM_POLL: case CPM_TERM_CLOCK:
         return cpm_console_control(function, p1, p2);
     case M3_GETBIOS: return (uintptr_t)bios_getbios();
     default: return 0;

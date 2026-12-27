@@ -43,7 +43,11 @@ ADDON-01 adds optional E: with native Frotz and the pinned Zork I and II source 
 
 The private Hitchhiker’s importer needs the user's authorized version 3 story for title-specific play and save acceptance. The import workflow keeps the input Games disk and its saves. [Private import instructions](games.md#the-hitchhikers-guide-to-the-galaxy)
 
-ADDON-02 is also specified but not implemented in the [add-on roadmap](addon-plan.md#addon-02--applications-disk-and-microemacs-full-screen-editor). Reuse B: (APPS.DSK), audit and pin the preferred MicroEMACS 3.6 source, and port it through the native CLIB/ABI with four terminal drivers. Start with the source/runtime audit and raw-console semantics, especially ADM-3A control-key collisions and CP/M Ctrl-C handling. Test geometry independently of personality, cross-drive saves, disposable image upgrades, and real CCP return. No fifth-drive support is needed for ADDON-02. Implementation and physical acceptance are pending.
+ADDON-02 installs native MicroEMACS 3.6 on B:. The editor uses the FEAT-01 terminal profiles and a scoped BIOS raw-console lease so Ctrl-C reaches the editor without the ordinary BDOS break check intercepting it. Use `make check-microemacs qemu-microemacs` and `make release` followed by `make verify qemu-release`. Next, boot the staged kit on a spare Pi 3 card and record USB/HDMI, serial-only and cold-boot persistence results for all four terminal personalities. [MicroEMACS guide](microemacs.md)
+
+ADDON-02A plans native Kermit on B:. Start by auditing and pinning E-Kermit and checking exclusive access to the Pi 3 PL011 in an opt-in transfer profile. Drive QEMU's CCP over emulated USB and verify both transfer directions against host C-Kermit over the emulated UART. Implementation and physical acceptance are pending. [Kermit roadmap](addon-plan.md#addon-02a--kermit-file-transfers-over-uart)
+
+ADDON-02B plans native Microsoft BASIC on B:. Start by auditing and pinning Microsoft's MIT-licensed GW-BASIC source, then port the tokenizer, evaluator and runtime through the ARM ABI and CLIB. Compare the common language and ASCII `.BAS` files with licensed BASIC-80 5.21 on CP/M-80. Implementation and physical acceptance are pending. [Microsoft BASIC roadmap](addon-plan.md#addon-02b--native-microsoft-basic)
 
 ## Disk and program architecture
 

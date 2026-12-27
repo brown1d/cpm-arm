@@ -11,6 +11,7 @@ static int (*reply_byte)(void *, int);
 static int last_reply;
 static int pending = -1;
 static int after_cr;
+static int raw_active;
 
 void cpm_console_bind(int (*read)(void *), void (*write)(void *, unsigned char),
                       void *context)
@@ -21,6 +22,7 @@ void cpm_console_bind(int (*read)(void *), void (*write)(void *, unsigned char),
     control_fn = 0;
     reply_byte = 0;
     after_cr = 0;
+    raw_active = 0;
     cpm_console_clear_input();
 }
 
@@ -37,8 +39,35 @@ void cpm_console_bind_control(uint32_t (*control)(void *, unsigned, uint32_t, ui
 
 uint32_t cpm_console_control(unsigned command, uint32_t p1, uint32_t p2)
 {
+    if (command == CPM_TERM_RAW) {
+        if (p1 != CPM_TERM_RAW_VERSION || p2 > 1 || !read_byte || !control_fn)
+            return CPM_TERM_ERROR;
+        if (p2) {
+            if (control_fn(backend_context, command, p1, p2) != 0)
+                return CPM_TERM_ERROR;
+            raw_active = 1;
+            after_cr = 0;
+            cpm_console_clear_input();
+        } else cpm_console_end_raw();
+        return 0;
+    }
+    if (command == CPM_TERM_POLL) {
+        if (!raw_active || p1 || p2) return CPM_TERM_ERROR;
+        return (uint32_t)read_byte(backend_context);
+    }
     return control_fn ? control_fn(backend_context, command, p1, p2) :
                         command == CPM_TERM_INFO ? 0 : CPM_TERM_ERROR;
+}
+
+int cpm_console_raw_active(void) { return raw_active; }
+
+void cpm_console_end_raw(void)
+{
+    if (!raw_active) return;
+    raw_active = 0;
+    after_cr = 0;
+    cpm_console_clear_input();
+    control_fn(backend_context, CPM_TERM_RAW, CPM_TERM_RAW_VERSION, 0);
 }
 
 void cpm_console_bind_reply(int (*reply)(void *, int))

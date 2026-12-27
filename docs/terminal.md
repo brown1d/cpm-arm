@@ -48,7 +48,7 @@ The model uses single-width, single-height cells. It omits remote width changes,
 
 ## BDOS 50 extension
 
-Use the existing packed direct BIOS block. All return values are 32-bit. The historical BIOS calls occupy the low numbers, with local drive status at 24. The terminal service uses `0x100` through `0x103`, leaving the existing numbers in place. The constants and attributes are in [terminal_abi.h](../cpm/terminal_abi.h).
+Use the existing packed direct BIOS block. All return values are 32-bit. The historical BIOS calls occupy the low numbers, with local drive status at 24. The ARM terminal extensions use `0x100` through `0x106`. The constants and attributes are in [terminal_abi.h](../cpm/terminal_abi.h).
 
 | BIOS call | P1 | P2 | Result |
 |---|---|---|---|
@@ -56,8 +56,17 @@ Use the existing packed direct BIOS block. All return values are 32-bit. The his
 | `0x101` SET | ABI version 1 | Mode 1 (VT102), 2 (VT52), 3 (VT320), or 4 (ADM3A) | Zero on success. |
 | `0x102` CELL | Zero-based row | Zero-based column | Unicode glyph in bits 0–15 and attributes in bits 16–23. Reports the model before cursor overlay. |
 | `0x103` CURSOR | 0 | 0 | Zero-based column in bits 0–7 and row in bits 8–15. Bit 16 indicates cursor visibility. |
+| `0x104` RAW | Raw version 1 | 1 to acquire or 0 to release | Zero on success. |
+| `0x105` POLL | 0 | 0 | Raw physical input byte or `0xFFFFFFFF` when no byte is available. Requires RAW. |
+| `0x106` CLOCK | 0 | 0 | Free-running microsecond clock, wrapping at 32 bits. Compute elapsed time with unsigned subtraction. |
 
 Invalid requests return `0xFFFFFFFF`. The service accepts no pointers. `TERMTEST` exercises the model via the normal BIOS console services and this read-only inspection interface.
+
+A transient that acquires RAW reads with POLL and writes with BIOS CONOUT.
+BDOS skips its physical break and lookahead checks while the lease is active,
+so file I/O cannot consume the editor's queued Ctrl-C. Acquire and release
+clear pending console lookahead and local terminal replies. Release before
+returning to the CCP. BIOS cold and warm boot also release the lease.
 
 ## Reproduce the tests
 

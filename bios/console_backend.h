@@ -19,6 +19,8 @@ int cpm_console_physical_status(void);
 unsigned char cpm_console_physical_getchar(void);
 int cpm_console_last_was_reply(void);
 void cpm_console_note_physical(void);
+int cpm_console_raw_active(void);
+void cpm_console_end_raw(void);
 
 #ifdef __cplusplus
 }

@@ -13,6 +13,7 @@ from project import IMAGE, digest, require
 from qemu import BOOT_END, CCP_PROMPT, regression
 from qemu_ccp import run_commands
 from qemu_games import check_installed, verify_saves
+from qemu_microemacs import BP, RELEASE_TEXT, edit_release, send as editor_command
 from qemu_storage import make_card, mtools
 from qemu_utilities import ask
 from release import DR_UTILITY_SET, SD_BOOT, extract, names_on_disk, release_path, verify_release
@@ -30,6 +31,7 @@ def main(argument):
     note = f"Release persistence check {version}.\r\n".encode("ascii")
     digital_research = info.get("utility_set") == DR_UTILITY_SET
     native_toolchain = info.get("native_toolchain")
+    microemacs = info.get("microemacs")
     if digital_research:
         note = note.upper()
 
@@ -57,6 +59,8 @@ def main(argument):
                 send(b"TERM ADM3A\r", b"ADM3A 80x25")
                 send(b"TERMTEST\r", b"TERMTEST PASS")
                 send(b"TERM VT102\r", b"VT102 80x25")
+            if microemacs:
+                edit_release(proc, selector, transcript)
             send(b"HELLO DAVID\r", b"Hello, DAVID\r\n")
             send(b"HELLO DAVID\r", b"Hello, DAVID\r\n")
             send(b"THUMB DAVID\r", b"Hello, DAVID\r\n")
@@ -78,12 +82,23 @@ def main(argument):
             send(note + b"\x1a", note, b"*")
             send(b"E\r", b"E\r\n" if digital_research else b"ED: saved and synced")
             send(b"TYPE C:NOTE.TXT\r", note)
+            if microemacs:
+                editor_command(proc, selector, transcript, b"B:\r", BP)
+                editor_command(proc, selector, transcript, b"EMACS C:NOTE.TXT\r", note.rstrip())
+                editor_command(proc, selector, transcript, b"\x18\x03", BP)
+                editor_command(proc, selector, transcript, b"A:\r", CCP_PROMPT)
             if digital_research:
                 send(b"ED C:NOTE.TXT\r", b": *", b": *")
                 send(b"A\r", b"A\r\n", b": *")
                 send(b"T\r", note, b": *")
                 send(b"0P\r", note, b": *")
                 send(b"E\r", b"E\r\n")
+                if microemacs:
+                    send(b"ED C:EMTEST.TXT\r", b": *", b": *")
+                    send(b"A\r", b"\r\n", b": *")
+                    send(b"T\r", RELEASE_TEXT, b": *")
+                    send(b"Q\r", b"Q-(Y/N)?", b"Q-(Y/N)?")
+                    send(b"Y", CCP_PROMPT)
             send(b"PIP D:NOTE.TXT=C:NOTE.TXT\r",
                  CCP_PROMPT if digital_research else b"PIP: copied and synced")
             send(b"TYPE D:NOTE.TXT\r", note)
@@ -110,6 +125,8 @@ def main(argument):
             if info.get("games"):
                 check_installed(proc, selector, transcript, restoring=True)
             ask(proc, selector, transcript, b"TYPE D:NOTE.TXT\r", note)
+            if microemacs:
+                ask(proc, selector, transcript, b"TYPE C:EMTEST.TXT\r", RELEASE_TEXT)
             if native_toolchain:
                 ask(proc, selector, transcript, b"C:DEMO DAVID\r", b"Hello, DAVID")
             if native_toolchain == 2:
@@ -128,6 +145,9 @@ def main(argument):
             if drive in "CD":
                 actual = extract(root, copied, "NOTE.TXT", work / f"{drive}-note")
                 require(actual == record_data(note), f"independent note comparison failed on {drive}")
+                if drive == "C" and microemacs:
+                    editor_note = extract(root, copied, "EMTEST.TXT", work / "editor-note")
+                    require(editor_note == record_data(RELEASE_TEXT), "MicroEMACS saved records differ")
                 if drive == "C" and native_toolchain == 2:
                     sdk = extract(root, copied, "SDK.TXT", work / "sdk-note")
                     require(sdk == record_data(b"DAVID 7\r\n"), "native compiler demo file differs")
@@ -144,6 +164,7 @@ def main(argument):
                "qemu": subprocess.check_output(["qemu-system-aarch64", "--version"], text=True).splitlines()[0],
                "utility_set": info.get("utility_set", "phase09"),
                "native_toolchain": native_toolchain,
+               "microemacs": bool(microemacs),
                "kernel_sha256": digest(sd / IMAGE), "initial_image_sha256": before, "final_image_sha256": after,
                "note": note.decode("ascii").strip(), "result": "pass"}
     (evidence / "result.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="ascii")

@@ -99,7 +99,7 @@ Record exact commands, tool versions, pinned inputs, results and pending checks 
 
 ## ADDON-02 — Applications disk and MicroEMACS full-screen editor
 
-**Status:** Planned.
+**Status:** Implemented. See [progress](progress.md#addon-02--native-microemacs) for host and QEMU results and pending Pi acceptance.
 
 **Goal:** Provide a native ARM port of MicroEMACS as a full-screen text and source-code editor, runnable from the real CP/M CCP. The same executable must support VT52, VT102, VT320 and ADM-3A on the FEAT-01 HDMI/USB console and on appropriately configured external serial terminals. Retain ED as the standard line editor on A:.
 
@@ -116,7 +116,7 @@ Reuse the existing B: application disk, `/DISKS/APPS.DSK`, in the standard 8 MiB
 
 Use 8.3 names and retain existing application-disk files, directory attributes and user areas. Do not install the add-on on A: or repurpose C: (user files), D: (development) or the proposed E: (games). Stage a fresh image for new releases; for existing installations, add/replace only the identified add-on files with explicit collision handling and a verified backup. No implicit formatting, overwriting an existing B: image, or changing data on a user's card. A missing/read-only B: must not prevent CP/M from booting.
 
-Example workflow at the CCP (proposed command interface):
+Example workflow at the CCP:
 
 ```text
 A>TERM VT52
@@ -146,7 +146,7 @@ Use one editor binary and four selectable terminal drivers. Reuse the existing [
 | ADM-3A | ESC = with row/column + 32, Ctrl-Z clear, Ctrl-^ home; spaces/positioning for line clearing | Ctrl-K/J/H/L arrows and rubout/backspace; plain ASCII mode/status line and software redraw, without ANSI escapes or video attributes. |
 
 - Default to the active local terminal mode **and independent rows/columns** reported by `cpm_bios(CPM_TERM_INFO, 0, 0)` (BDOS 50, BIOS 0x100). Validate ABI version, dimensions and mode ID; handle absent/invalid INFO safely. Do not probe using ANSI queries on all terminals, or infer geometry from the terminal name.
-- Proposed startup overrides: `EMACS -T VT52 -COLS 80 -ROWS 24 C:NOTES.TXT` (accept VT102, VT320, ADM3A/ADM-3A too). Explicit settings take priority over reported defaults. The override selects only the editor driver and logical viewport; it must not silently change the system terminal or remote hardware. For local HDMI, use `TERM` and `CPM.INI` to set a matching personality and grid before launch. Reject invalid overrides with usage help before drawing.
+- Startup overrides: `EMACS -T VT52 -COLS 80 -ROWS 24 C:NOTES.TXT` (accept VT102, VT320, ADM3A/ADM-3A too). Explicit settings take priority over reported defaults. The override selects only the editor driver and logical viewport; it must not silently change the system terminal or remote hardware. For local HDMI, use `TERM` and `CPM.INI` to set a matching personality and grid before launch. Reject invalid overrides with usage help before drawing.
 - UART output is a mirror; TERM INFO describes the local model, not a remote terminal. Document matching the physical terminal or emulator and using explicit mode/size overrides for serial-only operation. A real historical terminal may be 80x24 and may not support extended direct-address coordinates accepted by the local model. Use 80x24 as the conservative serial fallback when INFO is absent (VT102 unless explicitly selected), and require the selected viewport to fit the physical terminal's addressing range.
 - Support 80x25 and 80x24 in all four modes. Test additional local FEAT-01 geometries, including 40x12, 132x25 and 132x40; keep mode and dimensions independent. Bound coordinate conversion and allocations; when a physical protocol cannot address a requested grid, reject it with a clear diagnostic or require an explicitly smaller viewport. Avoid writing the bottom-right cell in a way that causes an unintended wrap/scroll. Preserve horizontal scrolling or documented line wrapping for long lines.
 - Raw input and output must bypass CP/M line editing, echo, tab/newline expansion, flow-control/break interception, and text EOF filtering as needed. Prefer direct BIOS console status/input/output calls or a verified equivalent via BDOS 6; verify interaction with BDOS file calls and its physical Ctrl-C break check. Do not allow a queued editor Ctrl-C to warm-boot while a save is in progress. If existing interfaces cannot provide safe editor semantics, specify and test the smallest scoped raw-console addition, with release on exit/warm boot and unchanged CCP behavior. Do not globally disable the CCP's normal break handling.
@@ -174,7 +174,7 @@ Provide a genuine full-screen edit session (not a command-line ED wrapper). Pres
 
 ### 6. Build, release and upgrade
 
-Proposed targets (not yet implemented): `make microemacs` (build native executable), `make apps-disk` (stage an application image with add-on payload), `make check-microemacs` (host/editor and image checks), and `make qemu-microemacs` (end-to-end native acceptance). Keep existing `make apps` system-utility behavior unchanged.
+Build and test targets: `make microemacs` (build native executable), `make apps-disk` (stage an application image with add-on payload), `make check-microemacs` (host/editor and image checks), and `make qemu-microemacs` (end-to-end native acceptance). Keep existing `make apps` system-utility behavior unchanged.
 
 - Extend host disk staging, interactive QEMU and release inventory to package the B: payload as an optional add-on after acceptance. Retain standard A–D mappings and ADDON-01's independent optional E: mapping. Use source/hash pins in the release source inventory, include permitted sources/patches and notices, and keep builds offline once verified inputs are locally available.
 - Verify the exact B: image, file inventory, logical payload length, record padding and native executable checksum with an independent cpmtools listing/extraction. Compare unrelated files, attributes and user areas on existing B: images before and after upgrade. Keep a base-only release option and ensure older releases without the add-on still verify.
@@ -194,3 +194,107 @@ Proposed targets (not yet implemented): `make microemacs` (build native executab
 Run the existing `make test-terminal qemu-terminal test qemu-ccp qemu-native qemu-utilities check-disks` and release verification alongside the new add-on tests. Include `make test-keyboard qemu-keyboard` and the physical BUG-01 ENTER-repeat check; do not close that defect based only on the editor or QEMU. Record exact commands, tool versions, pinned sources, actual results and outstanding physical checks in [progress.md](progress.md) and the [release matrix](release-matrix.md).
 
 Dependencies: native ABI/loader, Phase 17 CLIB/SDK, existing A–D disk support and FEAT-01. ADDON-01, FEAT-02/03, Z80 guest support and native compiler self-hosting are not prerequisites. The editor may expose reusable console/runtime gaps, but no core changes should be made without a demonstrated need.
+
+## ADDON-02A — Kermit file transfers over UART
+
+**Status:** Planned.
+
+Add a native `KERMIT.ARM` to ADDON-02's B: applications disk so a host can send and receive CP/M files over the Pi's hardware UART. Share B: packaging and the native ABI/CLIB with ADDON-02. The MicroEMACS port can proceed independently.
+
+### 1. Protocol and commands
+
+Audit E-Kermit 1.18 as the first port candidate. It supplies an embeddable ANSI C protocol engine under the Revised 3-Clause BSD licence. Confirm that the selected build supports both directions, pin its archive and SHA-256, and retain its notices. Keep the upstream engine and the CP/M UART, command and file adapters separate. Use an independently built C-Kermit on the host as the interoperability reference. [E-Kermit source and interface](https://kermitproject.org/ek.html) · [Kermit Protocol Manual](https://www.kermitproject.org/kproto.pdf)
+
+| Proposed command from `B>` | Operation |
+| --- | --- |
+| `KERMIT RECEIVE C:NOTES.TXT /TEXT` | Wait for the host to send one file and write it to the named CP/M destination. |
+| `KERMIT SEND C:NOTES.TXT /TEXT` | Send one CP/M text file to a host waiting to receive. |
+| `KERMIT SEND D:IMAGE.BIN /BINARY` | Send the file's complete CP/M records in binary mode. |
+| `KERMIT HELP` | Show command syntax, serial settings and cancellation controls. |
+
+Start with single-file SEND and RECEIVE, a one-packet window, bounded packet lengths, standard control and eighth-bit quoting, negotiated block checks, acknowledgement/retry and cancellation. Test sequence-number rollover and duplicate packets, including a repeated end-of-file packet after a lost acknowledgement. Defer terminal connect mode, server commands, wildcards, sliding windows and network transports. Publish the actual negotiated capabilities and verify both directions with the host peer.
+
+### 2. UART and console ownership
+
+- Use the existing Pi 3B/3B+ PL011 (`UART0`) on GPIO14/15. Add an opt-in boot profile, provisionally `uart=transfer` in `cmdline.txt`. In that profile the PL011 is the dedicated transfer line and the operator uses HDMI and USB. Route any firmware or kernel diagnostics away from the wire before accepting traffic. In the ordinary profile, retain the existing UART console and serial-only recovery path. Document restoring the ordinary profile by editing the SD card if local HDMI or USB is unavailable. [Raspberry Pi UART reference](https://www.raspberrypi.com/documentation/computers/configuration.html#configure-uarts)
+- Start with 115200 baud, 8 data bits, no parity, one stop bit and no flow control. Verify a lower baud setting such as 9600 before advertising it. Use the existing 3.3 V TTL connection documented in the [release install guide](install-release.md#hardware-acceptance). Validate the actual Circle pin selection and clock on both target boards. A second simultaneous physical serial console is a separate hardware option.
+- Expose a small versioned C interface via BDOS 50 and audited BIOS function numbers. It should cover link status, exclusive acquire/release, bounded raw reads/writes and error reporting. Keep Circle devices and the monotonic timer in the Pi adapter. The application should see the same byte and timeout semantics in host tests and QEMU. Report busy, unavailable, timeout and I/O errors distinctly.
+- Give packet bytes a raw path that bypasses console echo, CR/LF and backspace conversion, terminal emulation, software flow control and BDOS break handling. Use the HDMI/USB console for CCP output, prompts, logs, progress and Ctrl-C cancellation. Release ownership and clear stale input on success, failure, cancellation and warm boot. Reject a transfer request with a clear diagnostic in the ordinary serial-console profile.
+
+### 3. CP/M file handling and packaging
+
+- Use BDOS and the active user area. Validate drive and 8.3 names, and require an explicit CP/M destination when receiving. Treat the remote filename as informational. Reject an existing destination unless the operator explicitly confirms replacement. Stage on the target drive, confirm close and media sync before publishing the file, and use the existing backup/rename convention for replacement. Preserve a previous file on failure and discard incomplete staging files. Report full media, write protection and failed sync.
+- `/TEXT` uses CP/M CRLF and conventional Ctrl-Z EOF/padding with documented conversion rules. `/BINARY` transfers NUL, Ctrl-Z and high-bit bytes verbatim. CP/M directory entries record 128-byte records. Document the last-record padding rule and use negotiated length where available to validate a receive. Send complete stored records by default, and verify a round trip with a non-record-aligned payload against the documented padding.
+- Stage `KERMIT.ARM`, `KERMIT.TXT` and `KERMIT.LIC` on B: using ADDON-02's upgrade and release preservation rules. Boot and release verification must also work with B: absent or with a read-only B: and a writable receive destination. Proposed targets are `make kermit`, `make check-kermit` and `make qemu-kermit`. Run the independent peer on the host during acceptance.
+
+### 4. Acceptance
+
+| Step | Required evidence |
+| --- | --- |
+| ADDON-02A.1 | Audit and pin upstream. Verify raw UART ownership, timeout and cancellation in host tests. Keep fragment, bad checksum, retry exhaustion, lost acknowledgement, duplicate packet and rollover tests deterministic. |
+| ADDON-02A.2 | On QEMU raspi3b, use its emulated PL011 for packets and drive the native CCP separately via emulated USB. Send and receive with C-Kermit. Independently extract text and binary files from the CP/M image. Cover an empty file, 127/128/129-byte payloads, a multi-extent file and embedded control bytes. |
+| ADDON-02A.3 | Exercise existing-destination refusal and replacement, write protection, full media, peer disconnect or timeout, local cancellation and warm boot. Verify saved files after a cold restart, check the old destination on failure, and compare unrelated image records. Confirm that the transfer wire carries only protocol traffic and ordinary serial-console boot still works. |
+| ADDON-02A.4 | Boot the staged kit on a spare Pi 3B/3B+ card and connect a host serial adapter. Transfer text and binary data in both directions, then sync, cold-boot and compare bytes independently. Record board/build IDs, peer version, serial settings, hashes, and separate console and wire captures. |
+
+Re-run console, keyboard, CCP, storage and staged-release tests. Record the commands, actual results and remaining hardware checks in [progress.md](progress.md) and [release-matrix.md](release-matrix.md).
+
+## ADDON-02B — Native Microsoft BASIC
+
+**Status:** Planned.
+
+Port Microsoft's BASIC interpreter to native AArch32 as `BASIC.ARM` on ADDON-02's B: applications disk. Provide an interactive prompt for entering, running, saving and reopening line-numbered BASIC programs. Share B: staging and the native ARM ABI/CLIB with ADDON-02. Build and test the interpreter independently of MicroEMACS and Kermit.
+
+### 1. Source and compatibility target
+
+- Start with Microsoft's MIT-licensed 1983 GW-BASIC source release. It contains 8088 assembly. Audit its core modules and platform dependencies, pin an exact revision and archive SHA-256, and retain the copyright and licence notices. Translate the tokenizer, evaluator, program storage and runtime to portable C or AArch32 while preserving their observable behavior. Replace DOS, PC BIOS and segment-dependent interfaces with CP/M adapters. [Microsoft's source release](https://devblogs.microsoft.com/commandline/microsoft-open-sources-gw-basic/) · [GW-BASIC source and licence](https://github.com/microsoft/GW-BASIC)
+- Use Microsoft BASIC-80 5.21 on a licensed CP/M-80 reference installation to compare the common console-language subset and ASCII program interchange. Record the reference version and each verified difference. Describe the result as a Microsoft-source-derived ARM port, with separate compatibility results for BASIC-80. Keep the historical reference installation outside the shipped kit. [Microsoft BASIC-80 reference manual](https://adamarchive.org/archive/Manuals/ADAM%20Software/MicroSoft%20MBASIC%20%26%20BASIC-80%20v5.0%2B%20-%20Manual.pdf)
+- Build an ELF32 ARM transient with the pinned GCC, shared CRT0 and CLIB. Review fixed-width numeric types, byte order, alignment, program offsets, BASIC stack depth, string storage and number formatting. Keep the native stack and managed interpreter memory within the published ARM ABI limits. Test integer and single-precision arithmetic, formatting, rounding, overflow, and division by zero against the reference. Add CLIB support only for demonstrated needs. [ARM application ABI](arm-abi.md)
+
+### 2. First usable interpreter
+
+| Area | Initial commands and behavior |
+| --- | --- |
+| Interactive use | Direct expressions and statements, line-numbered program entry, replace or delete a line, `LIST`, `NEW`, `RUN` and `SYSTEM` to return to CP/M. |
+| Programs | `PRINT`, `INPUT`, assignment, numeric and string variables, arrays, `IF`/`THEN`, `FOR`/`NEXT`, `GOTO`, `GOSUB`/`RETURN` and `DATA`/`READ`/`RESTORE`. |
+| Files | ASCII `.BAS` program `LOAD` and `SAVE` with optional `,A`. Sequential text data via `OPEN`, `PRINT#`, `LINE INPUT#`, `EOF` and `CLOSE`. |
+| Console | Use the existing CP/M console on HDMI/USB and serial. In direct mode, support line editing. During a running program, Ctrl-C returns to the BASIC prompt with the program available for listing or saving. `SYSTEM` releases resources and returns to the original CCP drive. |
+
+Initial program interchange uses ASCII `.BAS` source. Defer tokenized program interchange, random-access `FIELD`/`GET`/`PUT` files, graphics, sound and machine-specific memory or port access. Bound line length, array sizes and recursion. Report unsupported commands and runtime errors at the BASIC prompt with the line number when applicable.
+
+Proposed acceptance session. Use a fresh destination on a disposable disk.
+
+```text
+A>B:
+B>BASIC
+Ok
+10 FOR I=1 TO 3
+20 PRINT I*I
+30 NEXT I
+RUN
+SAVE "C:SQUARES.BAS",A
+NEW
+LOAD "C:SQUARES.BAS"
+LIST
+RUN
+SYSTEM
+B>
+```
+
+Both runs must print the squares 1, 4 and 9. After exit, `TYPE C:SQUARES.BAS` must show the three lines of source.
+
+### 3. CP/M files and packaging
+
+- Resolve optional drive prefixes and 8.3 names through BDOS in the active CP/M user area. Accept CR/LF and LF source input and recognize the CP/M text EOF marker. Store ASCII source with CR/LF and conventional record padding. Parse a replacement program completely before making it active, so an invalid or truncated `LOAD` leaves the current program available.
+- Stage writes on the requested drive, then close and sync before publishing through the CP/M rename and backup conventions. Check replacement collisions, file and media write protection, full media, and failed close, rename or sync. Keep the current program available after errors and preserve the prior file where possible.
+- Package `BASIC.ARM`, `BASIC.TXT`, `BASIC.LIC` and original sample `SQUARES.BAS` on B:. Reuse the application-disk upgrade checks to preserve unrelated files and user areas. Include source provenance and a compatibility table in the release guide. Proposed targets are `make basic`, `make check-basic` and `make qemu-basic`.
+
+### 4. Acceptance
+
+| Step | Required evidence |
+| --- | --- |
+| ADDON-02B.1 | Audit and pin the Microsoft source. Compare direct mode, numbered-line editing, control flow, errors and numeric results with the licensed BASIC-80 reference. Inspect the ELF, load map and TPA use. |
+| ADDON-02B.2 | Run the acceptance session through the native CCP in QEMU. Verify Ctrl-C interrupts a running loop without resetting CP/M. Exercise strings, arrays and sequential data I/O, then verify CCP return over HDMI/USB and serial console paths. |
+| ADDON-02B.3 | Use cpmtools to compare saved records independently. Exchange an ASCII `.BAS` between the ARM port and BASIC-80 in both directions. Test malformed input, read-only and full destinations, and replacement errors. Cold-boot the same disposable card and rerun the saved program. |
+| ADDON-02B.4 | Verify the staged B: inventory and release, rerun base regressions, then repeat the workflow on a spare Pi 3B/3B+ card over HDMI/USB and serial. Record build IDs, reference versions, transcripts and image hashes. |
+
+Record implemented commands, test results and pending checks in [progress.md](progress.md) and [release-matrix.md](release-matrix.md).

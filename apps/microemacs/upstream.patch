@@ -1,0 +1,981 @@
+--- a/estruct.h
++++ b/estruct.h
+@@ -173,6 +173,7 @@
+ }       BUFFER;
+ 
+ #define BFTEMP  0x01                    /* Internal temporary buffer    */
++#define BFNOEOL 0x04                    /* Last line has no newline.    */
+ #define BFCHG   0x02                    /* Changed since last write     */
+ 
+ /*	mode flags	*/
+@@ -192,7 +193,7 @@
+ typedef struct  {
+         struct  LINE *r_linep;          /* Origin LINE address.         */
+         short   r_offset;               /* Origin LINE offset.          */
+-        short   r_size;                 /* Length in characters.        */
++        int     r_size;                 /* Length in characters.        */
+ }       REGION;
+ 
+ /*
+--- a/main.c
++++ b/main.c
+@@ -182,8 +182,7 @@
+ #define GOOD    0
+ #endif
+ 
+-main(argc, argv)
+-char    *argv[];
++int main(int argc, char **argv)
+ {
+         register int    c;
+         register int    f;
+@@ -197,10 +196,10 @@
+         char bname[NBUFN];		/* buffer name of file to read */
+ 
+ 	/* initialize the editor and process the startup file */
++        if (!me_setup(&argc, argv)) return 1;
+         strcpy(bname, "main");	/* default buffer name */
+         vtinit();		/* Displays.            */
+         edinit(bname);		/* Buffers, windows.    */
+-	startup();		/* execute .emacsrc if there */
+ 	viewflag = FALSE;
+ 	ffile = TRUE;		/* no file to edit yet */
+ 	update();		/* let the user know we are here */
+@@ -243,6 +242,7 @@
+ 			} else {
+ 				/* set this to inactive */
+ 				bp = bfind(bname, TRUE, 0);
++				if (!bp) { mlwrite("Cannot allocate buffer"); continue; }
+ 				strcpy(bp->b_fname, argv[carg]);
+ 				bp->b_active = FALSE;
+ 			}
+@@ -287,7 +287,7 @@
+ 					break;
+ 				mflag = -1;
+ 			} else {
+-				n = n * 10 + (c - '0');
++				n = n > 999 ? 9999 : n * 10 + (c - '0');
+ 			}
+ 			if ((n == 0) && (mflag == -1))	/* lonely - */
+ 				mlwrite("Arg:");
+@@ -308,7 +308,7 @@
+                 mlwrite("Arg: 4");
+                 while (((c = getkey()) >= '0' && c <= '9') || c == (CTRL|'U') || c == '-') {
+                         if (c == (CTRL|'U'))
+-                                n = n*4;
++                                n = n > 2499 ? 9999 : n*4;
+                         /*
+                          * If dash, and start of argument string, set arg.
+                          * to -1.  Otherwise, insert it.
+@@ -328,7 +328,7 @@
+                                         n = 0;
+                                         mflag = 1;
+                                 }
+-                                n = 10*n + c - '0';
++                                n = n > 999 ? 9999 : 10*n + c - '0';
+                         }
+                         mlwrite("Arg: %d", (mflag >=0) ? n : (n ? -n : -1));
+                 }
+@@ -462,74 +462,16 @@
+  * Do the standard keyboard preprocessing. Convert the keys to the internal
+  * character set.
+  */
+-getkey()
+-{
+-	int    c;
+-#if	AMIGA
+-	int	d;
+-#endif
+-
+-        c = (*term.t_getchar)();
+-
+-#if RAINBOW
+-
+-        if (c & Function_Key)
+-                {
+-                int i;
+-
+-                for (i = 0; i < lk_map_size; i++)
+-                        if (c == lk_map[i][0])
+-                                return lk_map[i][1];
+-                }
+-        else if (c == Shift + 015) return CTRL | 'J';
+-        else if (c == Shift + 0x7F) return META | 0x7F;
+-#endif
+-
+-#if	MSDOS
+-	if (c == 0) {				/* Apply SPEC prefix	*/
+-		c = getkey();
+-		return(SPEC | c);
+-	}
+-#endif
+-
+-#if	AMIGA
+-	/* apply SPEC prefix */
+-	if ((unsigned)c == 155) {
+-		c = (*term.t_getchar)();
+-
+-		/* first try to see if it is a cursor key */
+-		if ((c >= 'A' && c <= 'D') || c == 'S' || c == 'T')
+-			return(SPEC | c);
+-
+-		/* next, a 2 char sequence */
+-		d = (*term.t_getchar)();
+-		if (d == '~')
+-			return(SPEC | c);
+-
+-		/* decode a 3 char sequence */
+-		c = d + 32;
+-		/* if a shifted function key, eat the tilde */
+-		if (d >= '0' && d <= '9')
+-			d = (*term.t_getchar)();
+-		return(SPEC | c);
+-	}
+-#endif
+-
+-        if (c == METACH) {                      /* Apply M- prefix      */
+-                c = getctl();
+-                return (META | c);
+-        }
+-
+-        if (c>=0x00 && c<=0x1F)                 /* C0 control -> C-     */
+-                c = CTRL | (c+'@');
+-        return (c);
++int getkey(void)
++{
++    return me_key();
+ }
+ 
+ /*
+  * Get a key.
+  * Apply control modifications to the read key.
+  */
+-getctl()
++int getctl(void)
+ {
+         register int    c;
+ 
+@@ -553,9 +495,11 @@
+ 	while (bp != NULL) {
+ 	        if ((bp->b_flag&BFCHG) != 0	/* Changed.             */
+         	&& (bp->b_flag&BFTEMP) == 0) {	/* Real.                */
+-			curbp = bp;		/* make that buffer cur	*/
+-			mlwrite("[Saving %s]",bp->b_fname);
+-                	filesave(f, n);
++			BUFFER *original = curbp;
++			curbp = bp;
++			int saved = filesave(f, n);
++			curbp = original;
++			if (saved != TRUE) return saved;
+ 		}
+ 	bp = bp->b_bufp;			/* on to the next buffer */
+ 	}
+--- a/file.c
++++ b/file.c
+@@ -86,154 +86,42 @@
+ 	return(s);
+ }
+ 
+-getfile(fname, lockfl)
+-
+-char fname[];		/* file name to find */
+-int lockfl;		/* check the file for locks? */
+-
+-{
+-        register BUFFER *bp;
+-        register LINE   *lp;
+-        register int    i;
+-        register int    s;
+-        char bname[NBUFN];	/* buffer name to put file */
+-
+-        for (bp=bheadp; bp!=NULL; bp=bp->b_bufp) {
+-                if ((bp->b_flag&BFTEMP)==0 && strcmp(bp->b_fname, fname)==0) {
+-                        if (--curbp->b_nwnd == 0) {
+-                                curbp->b_dotp  = curwp->w_dotp;
+-                                curbp->b_doto  = curwp->w_doto;
+-                                curbp->b_markp = curwp->w_markp;
+-                                curbp->b_marko = curwp->w_marko;
+-                        }
+-			swbuffer(bp);
+-                        lp = curwp->w_dotp;
+-                        i = curwp->w_ntrows/2;
+-                        while (i-- && lback(lp)!=curbp->b_linep)
+-                                lp = lback(lp);
+-                        curwp->w_linep = lp;
+-                        curwp->w_flag |= WFMODE|WFHARD;
+-                        mlwrite("[Old buffer]");
+-                        return (TRUE);
+-                }
+-        }
+-        makename(bname, fname);                 /* New buffer name.     */
+-        while ((bp=bfind(bname, FALSE, 0)) != NULL) {
+-                s = mlreply("Buffer name: ", bname, NBUFN);
+-                if (s == ABORT)                 /* ^G to just quit      */
+-                        return (s);
+-                if (s == FALSE) {               /* CR to clobber it     */
+-                        makename(bname, fname);
+-                        break;
+-                }
+-        }
+-        if (bp==NULL && (bp=bfind(bname, TRUE, 0))==NULL) {
+-                mlwrite("Cannot create buffer");
+-                return (FALSE);
+-        }
+-        if (--curbp->b_nwnd == 0) {             /* Undisplay.           */
+-                curbp->b_dotp = curwp->w_dotp;
+-                curbp->b_doto = curwp->w_doto;
+-                curbp->b_markp = curwp->w_markp;
+-                curbp->b_marko = curwp->w_marko;
+-        }
+-        curbp = bp;                             /* Switch to it.        */
+-        curwp->w_bufp = bp;
+-        curbp->b_nwnd++;
+-        return(readin(fname, lockfl));          /* Read it in.          */
+-}
+-
+-/*
+- * Read file "fname" into the current
+- * buffer, blowing away any text found there. Called
+- * by both the read and find commands. Return the final
+- * status of the read. Also called by the mainline,
+- * to read in a file specified on the command line as
+- * an argument. If the filename ends in a ".c", CMODE is
+- * set for the current buffer.
+- */
+-readin(fname, lockfl)
+-
+-char    fname[];	/* name of file to read */
+-int	lockfl;		/* check for file locks? */
+-
+-{
+-        register LINE   *lp1;
+-        register LINE   *lp2;
+-        register int    i;
+-        register WINDOW *wp;
+-        register BUFFER *bp;
+-        register int    s;
+-        register int    nbytes;
+-        register int    nline;
+-	register char	*sptr;		/* pointer into filename string */
+-	int		lflag;		/* any lines longer than allowed? */
+-        char            line[NLINE];
+-
+-#if	FILOCK
+-	if (lockfl && lockchk(fname) == ABORT)
+-		return(ABORT);
+-#endif
+-        bp = curbp;                             /* Cheap.               */
+-        if ((s=bclear(bp)) != TRUE)             /* Might be old.        */
+-                return (s);
+-        bp->b_flag &= ~(BFTEMP|BFCHG);
+-	if (strlen(fname) > 1) {		/* check if a 'C' file	*/
+-		sptr = fname + strlen(fname) - 2;
+-		if (*sptr == '.' &&
+-		    (*(sptr + 1) == 'c' || *(sptr + 1) == 'h'))
+-			bp->b_mode |= MDCMOD;
+-	}
+-        strcpy(bp->b_fname, fname);
+-        if ((s=ffropen(fname)) == FIOERR)       /* Hard file open.      */
+-                goto out;
+-        if (s == FIOFNF) {                      /* File not found.      */
+-                mlwrite("[New file]");
+-                goto out;
+-        }
+-        mlwrite("[Reading file]");
+-        nline = 0;
+-	lflag = FALSE;
+-        while ((s=ffgetline(line, NLINE)) == FIOSUC || s == FIOLNG) {
+-		if (s == FIOLNG)
+-			lflag = TRUE;
+-                nbytes = strlen(line);
+-                if ((lp1=lalloc(nbytes)) == NULL) {
+-                        s = FIOERR;             /* Keep message on the  */
+-                        break;                  /* display.             */
+-                }
+-                lp2 = lback(curbp->b_linep);
+-                lp2->l_fp = lp1;
+-                lp1->l_fp = curbp->b_linep;
+-                lp1->l_bp = lp2;
+-                curbp->b_linep->l_bp = lp1;
+-                for (i=0; i<nbytes; ++i)
+-                        lputc(lp1, i, line[i]);
+-                ++nline;
+-        }
+-        ffclose();                              /* Ignore errors.       */
+-        if (s == FIOEOF) {                      /* Don't zap message!   */
+-                if (nline == 1)
+-                        mlwrite("[Read 1 line]");
+-                else
+-                        mlwrite("[Read %d lines]", nline);
+-        }
+-	if (lflag)
+-		mlwrite("[Read %d line(s), Long lines wrapped]",nline);
+-out:
+-        for (wp=wheadp; wp!=NULL; wp=wp->w_wndp) {
+-                if (wp->w_bufp == curbp) {
+-                        wp->w_linep = lforw(curbp->b_linep);
+-                        wp->w_dotp  = lforw(curbp->b_linep);
+-                        wp->w_doto  = 0;
+-                        wp->w_markp = NULL;
+-                        wp->w_marko = 0;
+-                        wp->w_flag |= WFMODE|WFHARD;
+-                }
+-        }
+-        if (s == FIOERR || s == FIOFNF)		/* False if error.      */
+-                return(FALSE);
+-        return (TRUE);
++int getfile(char *fname, int lockfl)
++{
++    char normalized[15], bname[NBUFN];
++    BUFFER *buffer, *current = curbp;
++    int created = FALSE;
++    if (!me_name(fname, normalized)) {
++        mlwrite("Use a CP/M drive and 8.3 filename");
++        return FALSE;
++    }
++    for (buffer = bheadp; buffer; buffer = buffer->b_bufp) {
++        if (!(buffer->b_flag & BFTEMP) && !strcmp(buffer->b_fname, normalized))
++            return swbuffer(buffer);
++    }
++    makename(bname, normalized);
++    while ((buffer = bfind(bname, FALSE, 0)) != NULL) {
++        int status = mlreply("Buffer name: ", bname, NBUFN);
++        if (status == ABORT) return ABORT;
++        if (status == FALSE) {
++            makename(bname, normalized);
++            break;
++        }
++    }
++    if (!buffer) {
++        buffer = bfind(bname, TRUE, 0);
++        if (!buffer) {
++            mlwrite("Cannot create buffer");
++            return FALSE;
++        }
++        created = TRUE;
++    }
++    curbp = buffer;
++    int status = readin(normalized, lockfl);
++    curbp = current;
++    if (status == TRUE) return swbuffer(buffer);
++    if (created) zotbuf(buffer);
++    return status;
+ }
+ 
+ /*
+@@ -295,10 +183,11 @@
+         register int    s;
+         char            fname[NFILEN];
+ 
++        if (curbp->b_mode & MDVIEW) return rdonly();
+         if ((s=mlreply("Write file: ", fname, NFILEN)) != TRUE)
+                 return (s);
+         if ((s=writeout(fname)) == TRUE) {
+-                strcpy(curbp->b_fname, fname);
++                me_name(fname, curbp->b_fname);
+                 curbp->b_flag &= ~BFCHG;
+                 wp = wheadp;                    /* Update mode lines.   */
+                 while (wp != NULL) {
+@@ -341,47 +230,6 @@
+                 }
+         }
+         return (s);
+-}
+-
+-/*
+- * This function performs the details of file
+- * writing. Uses the file management routines in the
+- * "fileio.c" package. The number of lines written is
+- * displayed. Sadly, it looks inside a LINE; provide
+- * a macro for this. Most of the grief is error
+- * checking of some sort.
+- */
+-writeout(fn)
+-char    *fn;
+-{
+-        register int    s;
+-        register LINE   *lp;
+-        register int    nline;
+-
+-        if ((s=ffwopen(fn)) != FIOSUC)          /* Open writes message. */
+-                return (FALSE);
+-	mlwrite("[Writing..]");			/* tell us were writing */
+-        lp = lforw(curbp->b_linep);             /* First line.          */
+-        nline = 0;                              /* Number of lines.     */
+-        while (lp != curbp->b_linep) {
+-                if ((s=ffputline(&lp->l_text[0], llength(lp))) != FIOSUC)
+-                        break;
+-                ++nline;
+-                lp = lforw(lp);
+-        }
+-        if (s == FIOSUC) {                      /* No write error.      */
+-                s = ffclose();
+-                if (s == FIOSUC) {              /* No close error.      */
+-                        if (nline == 1)
+-                                mlwrite("[Wrote 1 line]");
+-                        else
+-                                mlwrite("[Wrote %d lines]", nline);
+-                }
+-        } else                                  /* Ignore close error   */
+-                ffclose();                      /* if a write error.    */
+-        if (s != FIOSUC)                        /* Some sort of error.  */
+-                return (FALSE);
+-        return (TRUE);
+ }
+ 
+ /*
+@@ -415,89 +263,3 @@
+         return (TRUE);
+ }
+ 
+-/*
+- * Insert file "fname" into the current
+- * buffer, Called by insert file command. Return the final
+- * status of the read.
+- */
+-ifile(fname)
+-char    fname[];
+-{
+-        register LINE   *lp0;
+-        register LINE   *lp1;
+-        register LINE   *lp2;
+-        register int    i;
+-        register BUFFER *bp;
+-        register int    s;
+-        register int    nbytes;
+-        register int    nline;
+-	int		lflag;		/* any lines longer than allowed? */
+-        char            line[NLINE];
+-
+-        bp = curbp;                             /* Cheap.               */
+-        bp->b_flag |= BFCHG;			/* we have changed	*/
+-	bp->b_flag &= ~BFTEMP;			/* and are not temporary*/
+-        if ((s=ffropen(fname)) == FIOERR)       /* Hard file open.      */
+-                goto out;
+-        if (s == FIOFNF) {                      /* File not found.      */
+-                mlwrite("[No such file]");
+-		return(FALSE);
+-        }
+-        mlwrite("[Inserting file]");
+-
+-	/* back up a line and save the mark here */
+-	curwp->w_dotp = lback(curwp->w_dotp);
+-	curwp->w_doto = 0;
+-	curwp->w_markp = curwp->w_dotp;
+-	curwp->w_marko = 0;
+-
+-        nline = 0;
+-	lflag = FALSE;
+-        while ((s=ffgetline(line, NLINE)) == FIOSUC || s == FIOLNG) {
+-		if (s == FIOLNG)
+-			lflag = TRUE;
+-                nbytes = strlen(line);
+-                if ((lp1=lalloc(nbytes)) == NULL) {
+-                        s = FIOERR;             /* Keep message on the  */
+-                        break;                  /* display.             */
+-                }
+-		lp0 = curwp->w_dotp;	/* line previous to insert */
+-		lp2 = lp0->l_fp;	/* line after insert */
+-
+-		/* re-link new line between lp0 and lp2 */
+-		lp2->l_bp = lp1;
+-		lp0->l_fp = lp1;
+-		lp1->l_bp = lp0;
+-		lp1->l_fp = lp2;
+-
+-		/* and advance and write out the current line */
+-		curwp->w_dotp = lp1;
+-                for (i=0; i<nbytes; ++i)
+-                        lputc(lp1, i, line[i]);
+-                ++nline;
+-        }
+-        ffclose();                              /* Ignore errors.       */
+-	curwp->w_markp = lforw(curwp->w_markp);
+-        if (s == FIOEOF) {                      /* Don't zap message!   */
+-                if (nline == 1)
+-                        mlwrite("[Inserted 1 line]");
+-                else
+-                        mlwrite("[Inserted %d lines]", nline);
+-        }
+-	if (lflag)
+-		mlwrite("[Inserted %d line(s), Long lines wrapped]",nline);
+-out:
+-	/* advance to the next line and mark the window for changes */
+-	curwp->w_dotp = lforw(curwp->w_dotp);
+-	curwp->w_flag |= WFHARD;
+-
+-	/* copy window parameters back to the buffer structure */
+-	curbp->b_dotp = curwp->w_dotp;
+-	curbp->b_doto = curwp->w_doto;
+-	curbp->b_markp = curwp->w_markp;
+-	curbp->b_marko = curwp->w_marko;
+-
+-        if (s == FIOERR)                        /* False if error.      */
+-                return (FALSE);
+-        return (TRUE);
+-}
+--- a/display.c
++++ b/display.c
+@@ -798,7 +798,7 @@
+ 		/* build and prompt the user */
+ 		strcpy(buf, prompt);
+ 		strcat(buf, " [y/n]? ");
+-		mlwrite(buf);
++		mlwrite("%s", buf);
+ 
+ 		/* get the responce */
+ 		c = (*term.t_getchar)();
+@@ -843,6 +843,8 @@
+ 	register int cpos;
+ 	register int i;
+ 	register int c;
++	char label[NSTRING + 20];
++	snprintf(label, sizeof label, "%s", prompt);
+ 
+ 	cpos = 0;
+ 
+@@ -864,7 +866,7 @@
+ 		return(TRUE);
+ 	}
+ 
+-	mlwrite(prompt);
++	mlwrite("%s", label);
+ 
+ 	for (;;) {
+ 	/* get a character from the user. if it is a <ret>, change it
+@@ -904,74 +906,16 @@
+ 				(*term.t_flush)();
+ 				return(ABORT);
+ 
+-			} else if (c == 0x7F || c == 0x08) {	/* rubout/erase */
+-				if (cpos != 0) {
+-					(*term.t_putchar)('\b');
+-					(*term.t_putchar)(' ');
+-					(*term.t_putchar)('\b');
+-					--ttcol;
+-
+-					if (buf[--cpos] < 0x20) {
+-						(*term.t_putchar)('\b');
+-						(*term.t_putchar)(' ');
+-						(*term.t_putchar)('\b');
+-						--ttcol;
+-					}
+-
+-					if (buf[cpos] == '\n') {
+-						(*term.t_putchar)('\b');
+-						(*term.t_putchar)('\b');
+-						(*term.t_putchar)(' ');
+-						(*term.t_putchar)(' ');
+-						(*term.t_putchar)('\b');
+-						(*term.t_putchar)('\b');
+-						--ttcol;
+-						--ttcol;
+-					}
+-
+-					(*term.t_flush)();
+-				}
+-
+-			} else if (c == 0x15) {	/* C-U, kill */
+-				while (cpos != 0) {
+-					(*term.t_putchar)('\b');
+-					(*term.t_putchar)(' ');
+-					(*term.t_putchar)('\b');
+-					--ttcol;
+-
+-					if (buf[--cpos] < 0x20) {
+-						(*term.t_putchar)('\b');
+-						(*term.t_putchar)(' ');
+-						(*term.t_putchar)('\b');
+-						--ttcol;
+-					}
+-				}
+-
+-				(*term.t_flush)();
+-
+-			} else {
+-				if (cpos < nbuf-1) {
+-					buf[cpos++] = c;
+-
+-					if ((c < ' ') && (c != '\n')) {
+-						(*term.t_putchar)('^');
+-						++ttcol;
+-						c ^= 0x40;
+-					}
+-
+-					if (c != '\n')
+-						(*term.t_putchar)(c);
+-					else {	/* put out <NL> for <ret> */
+-						(*term.t_putchar)('<');
+-						(*term.t_putchar)('N');
+-						(*term.t_putchar)('L');
+-						(*term.t_putchar)('>');
+-						ttcol += 3;
+-					}
+-				++ttcol;
+-				(*term.t_flush)();
+-			}
+-		}
++			 } else if (c == 0x7f || c == 8 || c == 0x15) {
++                if (c == 0x15) cpos = 0;
++                else if (cpos) --cpos;
++                buf[cpos] = 0;
++                mlwrite("%s%s", label, buf);
++            } else if (cpos < nbuf - 1 && c <= 127) {
++                buf[cpos++] = c;
++                buf[cpos] = 0;
++                mlwrite("%s%s", label, buf);
++            }
+ 	}
+ }
+ 
+@@ -982,128 +926,24 @@
+  * loop. Set the "message line" flag TRUE.
+  */
+ 
+-mlwrite(fmt, arg)
+-    char *fmt;
+-    {
+-    register int c;
+-    register char *ap;
+-
+-    if (eolexist == FALSE) {
+-        mlerase();
+-        (*term.t_flush)();
++void mlwrite(const char *fmt, ...)
++{
++    char message[256];
++    va_list arguments;
++    va_start(arguments, fmt);
++    vsnprintf(message, sizeof message, fmt, arguments);
++    va_end(arguments);
++    if (!eolexist) mlerase();
++    movecursor(term.t_nrow, 0);
++    for (int i = 0; message[i] && i < term.t_ncol - 1; ++i) {
++        unsigned char c = message[i];
++        (*term.t_putchar)(c >= ' ' && c < 127 ? c : ' ');
++        ++ttcol;
+     }
+-
+-    movecursor(term.t_nrow, 0);
+-    ap = (char *) &arg;
+-    while ((c = *fmt++) != 0) {
+-        if (c != '%') {
+-            (*term.t_putchar)(c);
+-            ++ttcol;
+-            }
+-        else
+-            {
+-            c = *fmt++;
+-            switch (c) {
+-                case 'd':
+-                    mlputi(*(int *)ap, 10);
+-                    ap += sizeof(int);
+-                    break;
+-
+-                case 'o':
+-                    mlputi(*(int *)ap,  8);
+-                    ap += sizeof(int);
+-                    break;
+-
+-                case 'x':
+-                    mlputi(*(int *)ap, 16);
+-                    ap += sizeof(int);
+-                    break;
+-
+-                case 'D':
+-                    mlputli(*(long *)ap, 10);
+-                    ap += sizeof(long);
+-                    break;
+-
+-                case 's':
+-                    mlputs(*(char **)ap);
+-                    ap += sizeof(char *);
+-                    break;
+-
+-                default:
+-                    (*term.t_putchar)(c);
+-                    ++ttcol;
+-                }
+-            }
+-        }
+-    if (eolexist == TRUE)
+-        (*term.t_eeol)();
++    if (eolexist) (*term.t_eeol)();
+     (*term.t_flush)();
+     mpresf = TRUE;
+-    }
+-
+-/*
+- * Write out a string. Update the physical cursor position. This assumes that
+- * the characters in the string all have width "1"; if this is not the case
+- * things will get screwed up a little.
+- */
+-mlputs(s)
+-    char *s;
+-    {
+-    register int c;
+-
+-    while ((c = *s++) != 0)
+-        {
+-        (*term.t_putchar)(c);
+-        ++ttcol;
+-        }
+-    }
+-
+-/*
+- * Write out an integer, in the specified radix. Update the physical cursor
+- * position. This will not handle any negative numbers; maybe it should.
+- */
+-mlputi(i, r)
+-    {
+-    register int q;
+-    static char hexdigits[] = "0123456789ABCDEF";
+-
+-    if (i < 0)
+-        {
+-        i = -i;
+-        (*term.t_putchar)('-');
+-        }
+-
+-    q = i/r;
+-
+-    if (q != 0)
+-        mlputi(q, r);
+-
+-    (*term.t_putchar)(hexdigits[i%r]);
+-    ++ttcol;
+-    }
+-
+-/*
+- * do the same except as a long integer.
+- */
+-mlputli(l, r)
+-    long l;
+-    {
+-    register long q;
+-
+-    if (l < 0)
+-        {
+-        l = -l;
+-        (*term.t_putchar)('-');
+-        }
+-
+-    q = l/r;
+-
+-    if (q != 0)
+-        mlputli(q, r);
+-
+-    (*term.t_putchar)((int)(l%r)+'0');
+-    ++ttcol;
+-    }
++}
+ 
+ #if RAINBOW
+ 
+--- a/random.c
++++ b/random.c
+@@ -31,8 +31,8 @@
+         register LINE   *clp;
+         register long   nch;
+         register int    cbo;
+-        register long   nbc;
+-        register int    cac;
++        register long   nbc = 0;
++        register int    cac = 0;
+         register int    ratio;
+         register int    col;
+ 
+@@ -60,7 +60,7 @@
+         ratio = 0;                              /* Ratio before dot.    */
+         if (nch != 0)
+                 ratio = (100L*nbc) / nch;
+-        mlwrite("X=%d Y=%d CH=0x%x .=%D (%d%% of %D)",
++        mlwrite("X=%d Y=%d CH=0x%x .=%ld (%d%% of %ld)",
+                 col+1, currow+1, cac, nbc, ratio, nch);
+         return (TRUE);
+ }
+--- a/search.c
++++ b/search.c
+@@ -354,7 +354,7 @@
+ 		/* check for query */
+ 		if (kind) {
+ 			/* get the query */
+-			mlwrite(&tpat[0], &pat[0], &rpat[0]);
++			mlwrite("%s", tpat);
+ qprompt:
+ 			update();  /* show the proposed place to change */
+ 			c = (*term.t_getchar)();	/* and input */
+--- a/epath.h
++++ b/epath.h
+@@ -6,6 +6,12 @@
+ /*	possible names and paths of help files under different OSs	*/
+ 
+ char *pathname[] = {
++#if CPM
++	"EMACS.RC",
++	"EMACS.HLP",
++	"B:",
++	""
++#endif
+ 
+ #ifdef	AMIGA
+ 	".emacsrc",
+--- a/ebind.h
++++ b/ebind.h
+@@ -53,6 +53,11 @@
+ 	{CTLX|CTRL|'W',		filewrite},
+ 	{CTLX|CTRL|'X',		swapmark},
+ 	{CTLX|CTRL|'Z',		shrinkwind},
++	{CTLX|'H',		help},
++	{CTLX|'D',		backdel},
++	{CTLX|'J',		indent},
++	{CTLX|'L',		killtext},
++	{CTLX|'R',		refresh},
+ 	{CTLX|'?',		deskey},
+ 	{CTLX|'!',		spawn},         /* Run 1 command.       */
+ 	{CTLX|'=',		showcpos},
+--- a/line.c
++++ b/line.c
+@@ -35,6 +35,10 @@
+         register LINE   *lp;
+         register int    size;
+ 
++        if (used < 0 || used > ME_LINE_LIMIT) {
++                mlwrite("Line exceeds 8192 bytes");
++                return NULL;
++        }
+         size = (used+NBLOCK-1) & ~(NBLOCK-1);
+         if (size == 0)                          /* Assume that an empty */
+                 size = NBLOCK;                  /* line is for type-in. */
+@@ -158,6 +162,7 @@
+                 }
+                 if ((lp2=lalloc(n)) == NULL)    /* Allocate new line    */
+                         return (FALSE);
++                curbp->b_flag |= BFNOEOL;
+                 lp3 = lp1->l_bp;                /* Previous line        */
+                 lp3->l_fp = lp2;                /* Link in              */
+                 lp2->l_fp = lp1;
+@@ -236,8 +241,17 @@
+         lchange(WFHARD);
+         lp1  = curwp->w_dotp;                   /* Get the address and  */
+         doto = curwp->w_doto;                   /* offset of "."        */
++        if ((curbp->b_flag & BFNOEOL) && lp1 != curbp->b_linep &&
++            lp1->l_fp == curbp->b_linep && doto == lp1->l_used) {
++                curbp->b_flag &= ~BFNOEOL;
++                curwp->w_dotp = curbp->b_linep;
++                curwp->w_doto = 0;
++                return TRUE;
++        }
+         if ((lp2=lalloc(doto)) == NULL)         /* New first half line  */
+                 return (FALSE);
++        if (lp1 == curbp->b_linep)
++                curbp->b_flag &= ~BFNOEOL;
+         cp1 = &lp1->l_text[0];                  /* Shuffle text around  */
+         cp2 = &lp2->l_text[0];
+         while (cp1 != &lp1->l_text[doto])
+@@ -359,10 +373,11 @@
+ 		return(rdonly());	/* we are in read only mode	*/
+         lp1 = curwp->w_dotp;
+         lp2 = lp1->l_fp;
+-        if (lp2 == curbp->b_linep) {            /* At the buffer end.   */
+-                if (lp1->l_used == 0)           /* Blank line.          */
+-                        lfree(lp1);
+-                return (TRUE);
++        if (lp2 == curbp->b_linep) {
++                if (curbp->b_flag & BFNOEOL) return FALSE;
++                curbp->b_flag |= BFNOEOL;
++                if (lp1->l_used == 0) lfree(lp1);
++                return TRUE;
+         }
+         if (lp2->l_used <= lp1->l_size-lp1->l_used) {
+                 cp1 = &lp1->l_text[lp1->l_used];
+--- a/basic.c
++++ b/basic.c
+@@ -70,6 +70,9 @@
+                 if (curwp->w_doto == llength(curwp->w_dotp)) {
+                         if (curwp->w_dotp == curbp->b_linep)
+                                 return (FALSE);
++                        if ((curbp->b_flag & BFNOEOL) &&
++                            lforw(curwp->w_dotp) == curbp->b_linep)
++                                return FALSE;
+                         curwp->w_dotp  = lforw(curwp->w_dotp);
+                         curwp->w_doto  = 0;
+                         curwp->w_flag |= WFMOVE;
+@@ -113,8 +116,10 @@
+  */
+ gotoeob(f, n)
+ {
+-        curwp->w_dotp  = curbp->b_linep;
+-        curwp->w_doto  = 0;
++        curwp->w_dotp = curbp->b_linep;
++        if (curbp->b_flag & BFNOEOL)
++                curwp->w_dotp = lback(curwp->w_dotp);
++        curwp->w_doto = llength(curwp->w_dotp);
+         curwp->w_flag |= WFHARD;
+         return (TRUE);
+ }
+@@ -135,7 +140,10 @@
+                 curgoal = getccol(FALSE);       /* not C-P or C-N       */
+         thisflag |= CFCPCN;
+         dlp = curwp->w_dotp;
+-        while (n-- && dlp!=curbp->b_linep)
++        LINE *end = curbp->b_linep;
++        if (curbp->b_flag & BFNOEOL)
++                end = lback(end);
++        while (n-- && dlp != end && dlp != curbp->b_linep)
+                 dlp = lforw(dlp);
+         curwp->w_dotp  = dlp;
+         curwp->w_doto  = getgoal(dlp);
+--- a/buffer.c
++++ b/buffer.c
+@@ -61,7 +61,11 @@
+         curbp = bp;                             /* Switch.              */
+ 	if (curbp->b_active != TRUE) {		/* buffer not active yet*/
+ 		/* read it in and activate it */
+-		readin(curbp->b_fname, TRUE);
++		if (readin(curbp->b_fname, TRUE) != TRUE) {
++			curbp = curwp->w_bufp;
++			++curbp->b_nwnd;
++			return FALSE;
++		}
+ 		curbp->b_dotp = lforw(curbp->b_linep);
+ 		curbp->b_doto = 0;
+ 		curbp->b_active = TRUE;
+@@ -299,7 +303,7 @@
+                         nbytes += llength(lp)+1;
+                         lp = lforw(lp);
+                 }
+-                itoa(b, 6, nbytes);             /* 6 digit buffer size. */
++                itoa(b, 6, nbytes > 999999 ? 999999 : nbytes);             /* 6 digit buffer size. */
+                 cp2 = &b[0];
+                 while ((c = *cp2++) != 0)
+                         *cp1++ = c;
+--- a/bind.c
++++ b/bind.c
+@@ -124,7 +124,7 @@
+ 			break;
+ 	}
+ 
+-	if (status == FIOFNF) {
++	if (i >= NPNAMES) {
+ 		mlwrite("[Help file is not online]");
+ 		return(FALSE);
+ 	}
+@@ -601,7 +601,7 @@
+ 		}
+ 
+ 		/* a control char? */
+-		if (*tp == '^' & *(tp+1) != 0) {
++		if (*tp == '^' && *(tp+1) != 0) {
+ 			c |= CTRL;
+ 			++tp;
+ 		}
+@@ -708,7 +708,7 @@
+ 
+ {
+ 	register int status;	/* return status of name query */
+-	char *fname[NSTRING];	/* name of file to execute */
++	char fname[NSTRING];	/* name of file to execute */
+ 
+ 	if ((status = mlreply("File to execute: ", fname, NSTRING -1)) != TRUE)
+ 		return(status);

@@ -84,7 +84,11 @@ ADDON-01 adds a dedicated E: Games disk with native Frotz and Zork I and II buil
 
 Use `make games-hitch STORY=/path/to/hitchhiker.z3` to add your authorized version 3 copy of *The Hitchhiker’s Guide to the Galaxy* to a private E: image. [Private import instructions](docs/games.md#the-hitchhikers-guide-to-the-galaxy)
 
-ADDON-02 plans a native MicroEMACS full-screen editor on the existing B: applications disk, supporting VT52, VT102, VT320 and ADM-3A. [Add-on roadmap](docs/addon-plan.md)
+The default kit puts native MicroEMACS 3.6 on B:. Enter `B:` and run `EMACS C:NOTES.TXT`. It supports VT52, VT102, VT320 and ADM-3A. [MicroEMACS guide](docs/microemacs.md)
+
+ADDON-02A plans native Kermit on B: for host file transfers over the Pi 3's PL011 UART. In the proposed transfer profile, HDMI and USB serve as the local console. [Kermit roadmap](docs/addon-plan.md#addon-02a--kermit-file-transfers-over-uart)
+
+ADDON-02B plans native Microsoft BASIC on B:, using Microsoft's published GW-BASIC source and testing ASCII `.BAS` interchange with BASIC-80. [Microsoft BASIC roadmap](docs/addon-plan.md#addon-02b--native-microsoft-basic)
 
 ## Defect tracking
 

@@ -2,6 +2,7 @@
 """Exercise the native CCP with independent cpmtools observations."""
 
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -105,6 +106,9 @@ def main(mode, private_games=None):
             raise ValueError(f"Missing {tool}. Install mtools and cpmtools for the QEMU CCP check.")
 
     fixtures = {name: OUTPUT / "DISKS" / name for name in DRIVES.values()}
+    if mode in ("interactive-games", "interactive", "dr-interactive") and os.environ.get("CPM_MICROEMACS") == "1":
+        from microemacs import applications_disk
+        fixtures[DRIVES["B"]] = applications_disk()
     with tempfile.TemporaryDirectory(dir="build") as tmp:
         work = Path(tmp)
         card = work / "card.img"

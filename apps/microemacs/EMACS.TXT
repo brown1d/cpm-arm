@@ -1,0 +1,13 @@
+MicroEMACS for CP/M-ARM
+
+At the CCP select B:, then enter EMACS C:NOTES.TXT. Ctrl-X H opens help.
+Ctrl-X Ctrl-S saves. Ctrl-X Ctrl-C quits. Ctrl-G cancels a prompt.
+
+The editor uses TERM's mode and grid by default. For a matching external
+terminal specify, for example, EMACS -T VT52 -COLS 80 -ROWS 24 C:NOTES.TXT.
+Use VT102, VT320, VT52 or ADM3A. Set the external terminal to send CR on
+Enter. ADM-3A arrows share Ctrl-H/J/K/L. Use Delete or Ctrl-X D to erase.
+
+Save writes and syncs through CP/M. Keep existing backups if a save reports
+a collision. The editor saves text files and recognizes CP/M text EOF.
+Use the distribution's docs/microemacs.md for setup and recovery.

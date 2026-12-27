@@ -296,3 +296,37 @@ The private `make games-hitch` importer validates the version 3 header, release 
 ## ADDON-02 — Applications disk and MicroEMACS planning
 
 Extended docs/addon-plan.md with the native MicroEMACS port on existing B: (APPS.DSK), preferred historical 3.6 source and licence audit, four FEAT-01 terminal drivers, raw key handling, independent geometry, CP/M text/save semantics, safe disk staging and host/QEMU/Pi acceptance steps. Updated README.md, docs/plan.md and docs/handoff.md. Reused the existing B: mapping, retained ED on A:, and kept ADDON-02 independent of the proposed games disk. Ran `git diff --check` and a Python relative-link check over the add-on roadmap and its references; both passed. Documentation only; no source downloaded, editor built, disk image changed or runtime tests executed. All implementation and hardware checks remain pending.
+
+## ADDON-02A — Kermit over UART planning
+
+Added the native Kermit plan to `docs/addon-plan.md` and linked it from `README.md`, `docs/plan.md` and `docs/handoff.md`. It uses the existing B: applications image and proposes E-Kermit for both transfer directions. Checked the upstream E-Kermit interface and Pi UART documentation. The design assigns PL011 to Kermit in an opt-in boot profile, with HDMI/USB for the operator and testable binary, timeout and cancellation semantics. `git diff --check` and a Python check of the new local links passed. This was a documentation change. Host interoperability, QEMU and physical Pi checks are pending implementation.
+
+## ADDON-02B — Native Microsoft BASIC planning
+
+Added the BASIC port specification to `docs/addon-plan.md` and linked it from `README.md`, `docs/plan.md` and `docs/handoff.md`. Checked Microsoft's published GW-BASIC source and MIT licence, and the BASIC-80 reference manual. The plan uses the original Microsoft source for a native ARM interpreter on B: and defines ASCII program interchange, sequential file I/O, and reference, QEMU and Pi acceptance. `git diff --check` and a Python check of the new local links passed. This was a documentation change. Implementation and runtime checks are pending.
+
+## ADDON-02 — Native MicroEMACS
+
+Ported the public-domain MicroEMACS 3.6 editor from revision
+`59db2c63d1c9b9286a787cd8592698e7df6651b5`. The pinned archive is
+`vendor/microemacs-3.6.tar.gz` with SHA-256
+`199199e9791124d5d2ac9b2de53653cc60e64fd21fb90a692ee5228f215d0974`.
+`apps/microemacs/` contains the upstream patch, terminal and file adapters,
+and CP/M help. The ELF uses AArch32 EABI with soft-float, entry `0x00400118`
+and no unresolved symbols. The application links CRT0 and CLIB statically.
+The kernel changes in `bios/`, `cpm/` and `platform/pi3/console.cpp` add
+scoped raw physical input, a monotonic clock and release on warm boot.
+
+`Makefile`, `tools/microemacs.py`, `tools/qemu_ccp.py` and
+`tools/release.py` build and stage the application, support cloned B:
+upgrades and verify the released payload. `tools/qemu_microemacs.py`,
+`tools/qemu_release.py` and `tests/test_microemacs_keys.c` check native editor
+execution. The README, handoff, add-on roadmap, terminal ABI guide, release
+instructions and source notices link to the [operator guide](microemacs.md).
+
+- `make check-microemacs` passed terminal byte and timeout checks and cpmtools inventory, record, filename collision and upgrade preservation checks. The upgrade test verifies that an unrelated read-only file in user 3 and the original disk image survive.
+- `make qemu-microemacs` passed UART editing, search and replacement, no-final-newline round trip, rejection of embedded EOF data, save-as of a multi-extent file over 64 KiB, and write protection, full disk and backup collision tests. A read-only B: supported editing on C:. QEMU USB arrows and Ctrl-X Ctrl-C worked in all four modes. The HDMI first-two-row regions, including the cursor, matched across the four modes. A USB save in ADM-3A mode also matched independent extraction. UART covered 80×25 in all four modes as well as 40×12, 132×25 and 132×40. The USB framebuffer comparisons used 80×24.
+- `make -j4 test qemu-terminal qemu-keyboard qemu-native qemu-utilities check-disks` and `make qemu-ccp` passed on QEMU 11.1.2 and macOS. This includes normal Ctrl-C warm boot in the CCP, terminal reply ownership, native loader rejection, USB Enter repeat and independent disk and utility checks.
+- `make release`, `make verify`, `make qemu-release` and `make release-source` passed. The staged kit `cpm-arm-local-p10-c9bc40d866f0-b32a51b5bd30` passed text exchange in both directions with Digital Research ED. A second QEMU process read the MicroEMACS file via TYPE after cold boot. cpmtools extracted matching complete records and the A: and B: hashes stayed identical. The kernel build is `p10-c9bc40d866f0`. Logs and image hashes are under `build/release-evidence/`. Standalone editor captures and framebuffer dumps are under `build/microemacs-*`.
+- `make BASE_ONLY=1 release` followed by `make verify` passed with the base B: image. The earlier kit `cpm-arm-local-p10-ee3ba6c2b5e2-2dd6d72be6a5` also verified.
+- Physical Pi 3B/3B+, firmware boot, HDMI and USB, serial-only historical terminals and power-cycle acceptance remain pending. QEMU coverage does not include forced heap exhaustion or power loss during publication.

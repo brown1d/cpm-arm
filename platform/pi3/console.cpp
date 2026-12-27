@@ -124,6 +124,11 @@ public:
         case CPM_TERM_CURSOR:
             if (p1 || p2) return CPM_TERM_ERROR;
             return (terminal.cursor_visible ? 0x10000u : 0u) | (terminal.y << 8) | terminal.x;
+        case CPM_TERM_RAW:
+            cpm_terminal_discard_replies(&terminal);
+            return 0;
+        case CPM_TERM_CLOCK:
+            return p1 || p2 ? CPM_TERM_ERROR : CTimer::GetClockTicks();
         default:
             return CPM_TERM_ERROR;
         }

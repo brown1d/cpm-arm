@@ -1,6 +1,7 @@
 PY = python3
 ifneq ($(BASE_ONLY),1)
 OPTIONAL_GAMES = games
+OPTIONAL_EDITOR = microemacs
 endif
 # Use the Pi 3 system timer on hardware and under QEMU.
 # Circle consumes the kernel reservation in both startup.S and its C++ memory
@@ -143,8 +144,8 @@ qemu-storage: bootdir build/entry.bin disks
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_storage.py
 qemu-ccp: bootdir build/entry.bin disks
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_ccp.py ccp
-qemu-interactive: bootdir build/entry.bin disks apps $(OPTIONAL_GAMES)
-	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_ccp.py $(if $(OPTIONAL_GAMES),interactive-games $(if $(GAMES_DISK),"$(GAMES_DISK)"),interactive)
+qemu-interactive: bootdir build/entry.bin disks apps $(OPTIONAL_GAMES) $(OPTIONAL_EDITOR)
+	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" CPM_MICROEMACS=$(if $(OPTIONAL_EDITOR),1,0) $(PY) tools/qemu_ccp.py $(if $(OPTIONAL_GAMES),interactive-games $(if $(GAMES_DISK),"$(GAMES_DISK)"),interactive)
 qemu-dr-interactive: qemu-interactive
 qemu-native: bootdir build/entry.bin disks apps build/apps/ABITEST.ARM
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" $(PY) tools/qemu_native.py
@@ -154,7 +155,7 @@ qemu-phase09-utilities: bootdir build/entry.bin disks phase09-apps
 qemu-dr-utilities: bootdir build/entry.bin disks apps
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_dr_utilities.py
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_extra_utilities.py
-release: bootdir apps sdk build/apps/ABITEST.ARM $(OPTIONAL_GAMES)
+release: bootdir apps sdk build/apps/ABITEST.ARM $(OPTIONAL_GAMES) $(OPTIONAL_EDITOR)
 	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/release.py stage $(if $(OPTIONAL_GAMES),,--base-only)
 release-source:
 	$(PY) tools/release.py source
@@ -310,3 +311,35 @@ games-hitch: $(if $(GAMES_DISK),,games)
 	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/games.py hitch "$(STORY)" $(if $(GAMES_DISK),"$(GAMES_DISK)")
 qemu-games: bootdir build/entry.bin disks games
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_games.py
+
+MICROEMACS_ARCHIVE = vendor/microemacs-3.6.tar.gz
+MICROEMACS_DIR = build/microemacs/source-tree
+MICROEMACS_OBJECTS = $(addprefix build/microemacs/,basic.o bind.o buffer.o display.o file.o line.o main.o random.o region.o search.o window.o word.o)
+MICROEMACS_FLAGS = $(filter-out -Werror -std=c11,$(SDK_FLAGS)) -std=gnu11 -DCPM=1 \
+                   -I$(MICROEMACS_DIR) -include apps/microemacs/port.h \
+                   -Wno-implicit-function-declaration -Wno-implicit-int -Wno-return-type \
+                   -Wno-unused-parameter -Wno-sign-compare -Wno-strict-prototypes -Wno-missing-parameter-type
+
+.PHONY: microemacs
+microemacs: build/microemacs/EMACS.ARM
+
+build/microemacs/source: $(MICROEMACS_ARCHIVE) apps/microemacs/upstream.patch tools/microemacs.py
+	$(PY) tools/microemacs.py prepare
+$(MICROEMACS_OBJECTS): build/microemacs/%.o: build/microemacs/source apps/microemacs/port.h $(wildcard sdk/include/*.h)
+	arm-none-eabi-gcc $(MICROEMACS_FLAGS) -c $(MICROEMACS_DIR)/$*.c -o $@
+build/microemacs/terminal.o build/microemacs/files.o: build/microemacs/%.o: apps/microemacs/%.c apps/microemacs/port.h build/microemacs/source cpm/terminal_abi.h $(wildcard sdk/include/*.h)
+	arm-none-eabi-gcc $(SDK_FLAGS) -I$(MICROEMACS_DIR) -Wno-strict-prototypes -c $< -o $@
+build/microemacs/EMACS.ARM: build/sdk/HEAD.O build/sdk/CRT0.O $(MICROEMACS_OBJECTS) build/microemacs/terminal.o build/microemacs/files.o build/sdk/CLIB.A sdk/cpm.ld
+	arm-none-eabi-ld --gc-sections -T sdk/cpm.ld -Map $@.map $(filter-out sdk/cpm.ld,$^) -o $@.elf
+	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
+
+.PHONY: apps-disk check-microemacs qemu-microemacs
+apps-disk: microemacs
+	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/microemacs.py stage $(if $(APPS_DISK),"$(APPS_DISK)") $(if $(filter 1,$(REPLACE)),--replace)
+check-microemacs: microemacs build/microemacs/test-keys
+	./build/microemacs/test-keys
+	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/microemacs.py check
+qemu-microemacs: bootdir build/entry.bin disks microemacs build/apps/TERM.ARM
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_microemacs.py
+build/microemacs/test-keys: tests/test_microemacs_keys.c apps/microemacs/terminal.c apps/microemacs/port.h cpm/terminal_abi.h build/microemacs/source
+	$(CC) -std=c11 -Wall -Wextra -Werror -Wno-strict-prototypes -I$(MICROEMACS_DIR) -o $@ tests/test_microemacs_keys.c apps/microemacs/terminal.c

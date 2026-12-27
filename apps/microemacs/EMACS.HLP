@@ -1,0 +1,22 @@
+MicroEMACS 3.6 for CP/M-ARM
+
+C-X C-F   Find or create a file       C-X C-S   Save
+C-X C-W   Write to a new name        C-X C-C   Quit
+C-X H     Open this help             C-G       Cancel
+C-F/B/N/P Move by character or line  M-F/B     Move by word
+C-A/E     Move to start/end of line   M-</>     Start/end of buffer
+C-V / M-V Page down/up               C-X R     Redraw
+C-X D     Delete backward            C-D       Delete forward
+C-X L     Kill to line end            C-X J     Newline and indent
+M-Space   Set mark                    C-X C-X   Exchange point and mark
+C-W       Kill region                 M-W       Copy region
+C-Y       Yank                        C-S / C-R Search forward/back
+M-R       Replace string              M-C-R     Query replace
+C-X B     Select/create a buffer       C-X C-B   List buffers
+C-X 2     Split window                C-X 1     Keep one window
+C-X O     Next window                 M-X       Named command
+
+C means Ctrl. M means press Escape and then the key. Search and replace
+prompts use Escape to accept a pattern. Plain Ctrl-G cancels a prompt.
+ADM-3A Ctrl-H/J/K/L work as left/down/up/right outside prompts.
+C-X D/L/R are delete-backward, kill-line and redraw on every terminal.

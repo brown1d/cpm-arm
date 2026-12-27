@@ -100,7 +100,7 @@ The guest compatibility track adds a Z80 execution environment with separate 64 
 
 ## Optional add-ons
 
-[Add-on roadmap](addon-plan.md): ADDON-01 (native Z-machine interpreter and Zork I/II on a dedicated games disk, proposed E:) and ADDON-02 (native MicroEMACS on the existing B: applications disk with VT52/VT102/VT320/ADM-3A full-screen support). These are separately reviewable add-ons; ADDON-02 builds on the native CLIB and FEAT-01 console interfaces, without requiring ADDON-01 or the remaining system features.
+The [add-on roadmap](addon-plan.md) covers ADDON-01 for native Frotz and Zork on E:, ADDON-02 for native MicroEMACS on B:, [ADDON-02A for native Kermit file transfers over UART](addon-plan.md#addon-02a--kermit-file-transfers-over-uart), and [ADDON-02B for native Microsoft BASIC](addon-plan.md#addon-02b--native-microsoft-basic). Kermit and BASIC share B: packaging and can proceed independently of the editor port.
 
 ## Defect tracking
 
