@@ -1,0 +1,95 @@
+--- a/ed.c
++++ b/ed.c
+@@ -371,2 +371,3 @@
+ BOOLEAN translate	= FALSE;		/* TRUE if xlation to u/c   */
++BOOLEAN lower_command;				/* Case of command letter   */
+ BOOLEAN upper		= FALSE;		/* TRUE if global xlate u/c */
+@@ -1813,3 +1814,3 @@
+ {						/*   which command operates */
+-	register short int j, k, limit, m;	/*   using distance and	    */
++	register int j, k, limit, m;	/* Indices can exceed 32767 */
+ 	BOOLEAN middle, looping;		/*   direction		    */	
+@@ -1822,3 +1823,3 @@
+ 		limit = 0;
+-		k = 0xffff;
++		k = -1;
+ 	}
+@@ -2005,3 +2006,4 @@
+ VOID
+-readline()					/* Read line of user input  */
++readline(uppercase)				/* Read one source line     */
++BOOLEAN uppercase;
+ {						/*   into end of buffer	    */
+@@ -2018,3 +2020,3 @@
+ 		}				/*   if necessary before    */
+-		base[front++] = (upper) ? utran(b) : b;	/* adding to buffer */
++		base[front++] = uppercase ? ucase(b) : b;	/* adding to buffer */
+ 		if (b == LF)			/* Bump current line ?	    */
+@@ -2331,5 +2333,6 @@
+ 	    {
+-		printline(baseline + relline++);/* Print line number	    */
+-		if (break_key())		/*   and bump count	    */
+-		    longjmp(main_env, OVERCOUNT);	/* User wants out   */
++		/* Any key stops T. Other displays keep Ctrl-Y. */
++		if (_constat() != 0 && (_conio(0xff) == CTL_Y || chr == 'T'))
++		    longjmp(main_env, OVERCOUNT);
++		printline(baseline + relline++);
+ 	    }
+@@ -2360,3 +2363,4 @@
+ 	direction = j;				/* Restore direction	    */	
+-	distance = ((lastc == maxm) || (first == 1)) ? 0 : tdist;
++	distance = (direction == BACKWARD ? front == 1 : lastc == maxm)
++	    ? 0 : tdist;
+ }
+@@ -2388,3 +2392,4 @@
+ VOID
+-apphalf()					/* Append until buffer is   */
++apphalf(uppercase)				/* Append until buffer is   */
++BOOLEAN uppercase;
+ {						/*   at least half full	    */
+@@ -2394,3 +2399,3 @@
+ 		if (front >= hmax) distance = 0;
+-		else  readline();		/*   read lines		    */
++		else  readline(uppercase);		/*   read lines		    */
+ 	}
+@@ -2643,3 +2648,3 @@
+ 			clearmem();		/*   buffer to disk	    */
+-			apphalf();		/* Get half a bufferfull    */
++			apphalf(upper);		/* Get half a bufferfull    */
+ 			direction = BACKWARD;	/* Move to base of buffer   */
+@@ -2676,13 +2681,8 @@
+ {						/*   uppercase.  If char was*/
+-	BOOLEAN	t;				/*   uppercase anyway, or if*/
+-						/*   upper flag set, set    */
+-						/*   flag so whole line will*/
+-						/*   be translated	    */
+-
+ 	translate = FALSE;			/* Do not translate to u/c  */
+ 	chr = readc();
+-	t = lowercase(chr);			/* Is character lowercase?  */
++	lower_command = lowercase(chr);	/* Save untranslated case   */
+ 	translate = TRUE;			
+ 	chr = utran(chr);			/* Make sure it's uppercase */
+-	translate = (upper || (!t));		/* Translate following	    */
++	translate = upper || !lower_command;	/* Translate following */
+ }						/*   characters to u/c?	    */
+@@ -2983,3 +2983,3 @@
+ 		{				/*   much as management will*/
+-			apphalf();		/*   allow (half of buffer) */
++			apphalf(upper && !lower_command);	/* Fill half the buffer */
+ 		}
+@@ -2988,3 +2988,3 @@
+ 			while (distnzero())
+-				readline();
++				readline(upper && !lower_command);
+ 		}
+@@ -3356,6 +3356,6 @@
+ 
+-	    if (chr == '-')			/* Direction is backward    */
++	    if (chr == '+' || chr == '-')
+ 	    {
+-		readctran();			/* Read another character   */
+-		direction = BACKWARD;
++		direction = (chr == '+') ? FORWARD : BACKWARD;
++		readctran();
+ 	    }

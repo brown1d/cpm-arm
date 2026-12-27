@@ -73,6 +73,12 @@ def main(argument):
             send(note + b"\x1a", note, b"*")
             send(b"E\r", b"E\r\n" if digital_research else b"ED: saved and synced")
             send(b"TYPE C:NOTE.TXT\r", note)
+            if digital_research:
+                send(b"ED C:NOTE.TXT\r", b": *", b": *")
+                send(b"A\r", b"A\r\n", b": *")
+                send(b"T\r", note, b": *")
+                send(b"0P\r", note, b": *")
+                send(b"E\r", b"E\r\n")
             send(b"PIP D:NOTE.TXT=C:NOTE.TXT\r",
                  CCP_PROMPT if digital_research else b"PIP: copied and synced")
             send(b"TYPE D:NOTE.TXT\r", note)

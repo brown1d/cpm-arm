@@ -52,14 +52,12 @@ m3-input:
 build/dr-apps/input: vendor/cpm-m3.tgz | m3-input
 	mkdir -p build/dr-apps
 	touch $@
-build/dr-apps/ed.o: build/dr-apps/input apps/arm/dr_runtime.h | m3-input
-	arm-none-eabi-gcc $(DR_FLAGS) -O0 -include apps/arm/dr_runtime.h -Dsetjmp=dr_setjmp -Dlongjmp=dr_longjmp -c $(DR_SRC)/ed.c -o $@
+build/dr-apps/ed.c build/dr-apps/pip.c: build/dr-apps/%.c: apps/arm/dr-%.patch build/dr-apps/input | m3-input
+	$(PY) tools/project.py prepare-dr-app $*
+build/dr-apps/ed.o build/dr-apps/pip.o: build/dr-apps/%.o: build/dr-apps/%.c apps/arm/dr_runtime.h | m3-input
+	arm-none-eabi-gcc $(DR_FLAGS) -O0 -include apps/arm/dr_runtime.h -Dsetjmp=dr_setjmp -Dlongjmp=dr_longjmp -c $< -o $@
 build/dr-apps/stat.o build/dr-apps/qsort.o: build/dr-apps/%.o: build/dr-apps/input | m3-input
 	arm-none-eabi-gcc $(DR_FLAGS) -O0 -c $(DR_SRC)/$*.c -o $@
-build/dr-apps/pip.c: apps/arm/dr-pip.patch build/dr-apps/input | m3-input
-	$(PY) tools/project.py prepare-dr-pip
-build/dr-apps/pip.o: build/dr-apps/pip.c apps/arm/dr_runtime.h | m3-input
-	arm-none-eabi-gcc $(DR_FLAGS) -O0 -include apps/arm/dr_runtime.h -Dsetjmp=dr_setjmp -Dlongjmp=dr_longjmp -c $< -o $@
 build/dr-apps/runtime.o: apps/arm/dr_runtime.c cpm/arm_abi.h build/dr-apps/input
 	arm-none-eabi-gcc $(DR_FLAGS) -O2 -Wall -Wextra -Werror -c $< -o $@
 build/dr-apps/context.o: apps/arm/dr_context.S

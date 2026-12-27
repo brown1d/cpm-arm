@@ -8,11 +8,110 @@ from pathlib import Path
 from disks import BLOCK_BYTES, BLOCKS, DIRECTORY_BLOCKS, DRIVES, OUTPUT, image_bytes, seeds
 from project import BOOT, validate
 from qemu import CCP_PROMPT, regression
-from qemu_ccp import independent_names
+from qemu_ccp import command, independent_names
 from qemu_storage import make_card, mtools
 from qemu_utilities import BINARY, ask, check_file
 
 NOTE = b"DIGITAL RESEARCH ARM PORT\r\n"
+
+
+def test_editor(work):
+    work.mkdir()
+    lines = [f"Line {index:02d} sample\r\n".encode() for index in range(1, 75)]
+    records = [f"Record {index:03d} ".encode().ljust(62, b"x") + b"\r\n"
+               for index in range(1, 851)]
+    large = records[:680]
+    mixed = [b"Mixed One\r\n", b"Mixed Two\r\n", b"Unread Three\r\n"]
+    added = b"New line at the end\r\n"
+    fixtures = {"PAGES": lines, "LARGE": large, "SPILL": records, "CASE": mixed}
+    images = {name: OUTPUT / "DISKS" / name for name in DRIVES.values()}
+    for drive, files in (
+        ("A", {**seeds("A"), "ED.ARM": Path("build/apps/ED.ARM").read_bytes()}),
+        ("C", {**seeds("C"), **{f"{name}.TXT": b"".join(data) for name, data in fixtures.items()}}),
+    ):
+        name = DRIVES[drive]
+        images[name] = work / name
+        images[name].write_bytes(image_bytes(files))
+    card = work / "card.img"
+    make_card(card, images)
+
+    def check(proc, selector, transcript):
+        def send(text, prompt=b"*"):
+            return command(proc, selector, transcript, text + b"\r", prompt)
+
+        def show(text, *expected):
+            result = send(text).partition(b"\r\n")[2][:-1]
+            if result != b"".join(expected):
+                raise ValueError(f"ED {text!r}: expected {b''.join(expected)!r}, got {result!r}")
+
+        send(b"ED C:PAGES.TXT")
+        show(b"-V")
+        show(b"T")
+        show(b"A")
+        show(b"2T", lines[0])
+        show(b"2A")
+        show(b"+3T", *lines[:3])
+        show(b"0T")
+        show(b"7C0T", lines[0][:7])
+        show(b"T", lines[0][7:])
+        show(b"2L-T", lines[1])
+        show(b"#A")
+        show(b"B0P", *lines[:23])
+        show(b"T", lines[0])
+        show(b"+2P", *lines[23:69])
+        show(b"T", lines[46])
+        show(b"-3P", *lines[23:46], *lines[:23])
+        show(b"T", lines[0])
+        show(b"B3P", *lines[23:])
+        show(b"T", lines[69])
+        show(b"-B-2P", *lines[51:], *lines[28:51])
+        show(b"T", lines[28])
+        show(b"-B-#T", *lines)
+        result = command(proc, selector, transcript, b"B#T\r!", b"*")
+        if b'Break "#" at T' not in result or lines[-1] in result:
+            raise ValueError(f"ED T continued past an abort key: {result!r}")
+        show(b"T", lines[0])
+        send(b"-Bi", b"\r\n")
+        ask(proc, selector, transcript, added + b"\x1a", added, b"*")
+        send(b"E", CCP_PROMPT)
+
+        send(b"ED C:LARGE.TXT")
+        show(b"-V")
+        show(b"0A")
+        show(b"B350LT", large[350])
+        show(b"B440LT")
+        show(b"B#A")
+        show(b"B670LT", large[670])
+        show(b"-3T", *large[667:670])
+        send(b"E", CCP_PROMPT)
+
+        send(b"ED C:SPILL.TXT")
+        show(b"-V")
+        result = send(b"#A")
+        if b'Break ">" at A' not in result:
+            raise ValueError(f"ED #A failed to report a full buffer: {result!r}")
+        show(b"#W")
+        show(b"#A")
+        send(b"E", CCP_PROMPT)
+
+        send(b"ED C:CASE.TXT")
+        show(b"-V")
+        show(b"UA1a")
+        show(b"B#T", mixed[0].upper(), mixed[1])
+        send(b"E", CCP_PROMPT)
+
+    regression("ccp", card=card, log=Path("build/ed-cpm22-uart.log"), dialogue=check)
+    edited = work / "edited.dsk"
+    mtools("mcopy", "-i", card, f"::/DISKS/{DRIVES['C']}", edited)
+    for name, contents in fixtures.items():
+        check_file(edited, f"{name}.BAK", b"".join(contents), work)
+        expected = contents
+        if name == "CASE":
+            expected = [mixed[0].upper(), *mixed[1:]]
+        if name == "PAGES":
+            expected = [*contents, added]
+        check_file(edited, f"{name}.TXT", b"".join(expected), work)
+    print("PASS Digital Research ARM ED append, type and page commands")
 
 
 def dialogue(proc, selector, transcript):
@@ -105,6 +204,7 @@ def test(work, case):
 def main():
     validate(BOOT)
     with tempfile.TemporaryDirectory(dir="build") as temporary:
+        test_editor(Path(temporary) / "ed")
         for case in ("success", "full", "partial", "read-only"):
             test(Path(temporary) / case, case)
 

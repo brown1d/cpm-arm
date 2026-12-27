@@ -52,9 +52,17 @@ The application shim supplies legacy context save/restore, a bounded allocator, 
 
 Run `make qemu-interactive` to use the ports under their original command names on a disposable image. `make qemu-dr-interactive` is an alias. ED supports its original command mode, including `I`, Ctrl-Z, `H`, `#A`, `B`, `#T` and `E`. PIP uses the original destination-first syntax and options.
 
+### ED append, type and print
+
+An ED session starts with an empty edit buffer. `A` loads the next line of the disk file, `nA` loads the next `n` lines, `#A` reads through EOF or until the buffer fills, and `0A` reads until the buffer is at least half full or reaches EOF. To add new text to a file that fits in the buffer, enter `#A`, `-B`, then `i`. Enter the new lines and press Ctrl-Z followed by `E` to save. If the buffer fills while reading a large file, use `W` to write out buffered lines and make room before appending more.
+
+`T` displays the current line from the character pointer, `nT` displays `n` lines starting there, `-nT` displays preceding text up to the pointer, and `0T` displays the part of the current line before it. `T` leaves the pointer in place. Press a key to stop a long display. `B#T` shows the entire buffered text from the beginning.
+
+`0P` displays up to 23 lines from the current pointer without moving it. `P` moves forward one page and displays it, and `-P` moves backward one page and displays it. Use a count to page more than once. The page length and move-then-display behavior follow the bundled Digital Research editor. [CP/M 2.2 manual, Chapter 2, §§2.1.2, 2.1.5 and 2.3](https://ftpmirror.infania.net/sites/www.gaby.de/cpm/manuals/archive/cpm22htm/ch2.htm)
+
 For a fresh Pi card, use the SD directory and installation instructions from `make release`. To build a separate A: image, run `make dr-disk` and copy `build/dr-apps/DRSYS.DSK` to a spare card's `DISKS` directory. Point A: in `CPM.INI` to `/DISKS/DRSYS.DSK`. Keep the Digital Research builds for private local use.
 
-Run `make qemu-utilities` for the default suite checks. They exercise ED's save-and-restart path, reopen and backup, PIP text and multi-extent binary copies, and PIP's original lowercase option. They also test a full or write-protected destination, cleanup and persistence. Physical Pi execution and historical reference comparisons remain pending.
+Run `make qemu-utilities` for the default suite checks. They exercise ED append, type, paging, save-and-restart and backup, as well as PIP text and multi-extent binary copies and its lowercase option. They also test a full or write-protected destination, cleanup and persistence. The ED command transcript is `build/ed-cpm22-uart.log`. Physical Pi execution and historical reference OS runs remain pending.
 
 ### STAT, DUMP, COPY and DDT-ARM
 
