@@ -86,9 +86,9 @@ Use `make games-hitch STORY=/path/to/hitchhiker.z3` to add your authorized versi
 
 The default kit puts native MicroEMACS 3.6 on B:. Enter `B:` and run `EMACS C:NOTES.TXT`. It supports VT52, VT102, VT320 and ADM-3A. [MicroEMACS guide](docs/microemacs.md)
 
-ADDON-02A plans native Kermit on B: for host file transfers over the Pi 3's PL011 UART. In the proposed transfer profile, HDMI and USB serve as the local console. [Kermit roadmap](docs/addon-plan.md#addon-02a--kermit-file-transfers-over-uart)
+The opt-in UART transfer profile exposes CP/M READER and PUNCH to PIP and uses HDMI/USB for the console. It provides the raw byte interface for the planned native Kermit transfer tool. [PIP over UART](docs/utilities.md#pip-over-uart) · [Kermit roadmap](docs/addon-plan.md#addon-02a--kermit-file-transfers-over-uart)
 
-ADDON-02B plans native Microsoft BASIC on B:, using Microsoft's published GW-BASIC source and testing ASCII `.BAS` interchange with BASIC-80. [Microsoft BASIC roadmap](docs/addon-plan.md#addon-02b--native-microsoft-basic)
+ADDON-02C puts native BASIC on B:. Run `BASIC SQUARES.BAS` or open the interactive interpreter with `BASIC`. [BASIC commands and compatibility](docs/basic.md)
 
 ## Defect tracking
 

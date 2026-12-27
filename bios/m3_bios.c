@@ -4,6 +4,7 @@
 #include "console_backend.h"
 #include "../cpm/terminal_abi.h"
 #include "../cpm/arm_abi.h"
+#include "../cpm/aux_abi.h"
 #include <string.h>
 
 _Static_assert(sizeof(cpm_bpb_t) == 10 && offsetof(cpm_bpb_t, p1) == 2 &&
@@ -29,6 +30,16 @@ static uint8_t initial_dma[CPM_DISK_RECORD_BYTES];
 static unsigned selected = CPM_DRIVE_COUNT;
 static uint16_t track, sector, iobyte, boot_status;
 static void *dma;
+static int (*aux_poll)(void *);
+static int (*aux_write)(void *, uint8_t);
+static void *aux_context;
+
+void cpm_bios_bind_aux(int (*poll)(void *), int (*write)(void *, uint8_t), void *context)
+{
+    aux_poll = poll;
+    aux_write = write;
+    aux_context = context;
+}
 
 void cpm_bios_bind(cpm_disk_set *set, void *tpa, unsigned long length, void (*enter)(int))
 {
@@ -88,8 +99,14 @@ uint16_t bios_const(void) { return cpm_console_status() ? 0xff : 0; }
 uint8_t bios_conin(void) { return cpm_console_getchar(); }
 void bios_conout(uint8_t byte) { cpm_console_putchar(byte); }
 void bios_list(uint8_t byte) { (void)byte; }
-void bios_punch(uint8_t byte) { (void)byte; }
-uint8_t bios_reader(void) { return 0x1a; }
+void bios_punch(uint8_t byte) { if (aux_write) aux_write(aux_context, byte); }
+uint8_t bios_reader(void)
+{
+    if (!aux_poll) return 0x1a;
+    int result;
+    do result = aux_poll(aux_context); while (result == CPM_AUX_EMPTY);
+    return result >= 0 && result < 256 ? result : 0x1a;
+}
 void bios_home(void) { track = 0; }
 
 bios_dph_t *bios_seldsk(uint8_t drive, uint8_t logged)
@@ -181,6 +198,14 @@ uintptr_t cpm_bios_call(unsigned function, uintptr_t p1, uintptr_t p2)
     case CPM_TERM_INFO: case CPM_TERM_SET: case CPM_TERM_CELL: case CPM_TERM_CURSOR:
     case CPM_TERM_RAW: case CPM_TERM_POLL: case CPM_TERM_CLOCK:
         return cpm_console_control(function, p1, p2);
+    case CPM_AUX_IO:
+        if (p1 == CPM_AUX_INFO && !p2)
+            return aux_poll && aux_write ? CPM_AUX_UART : CPM_AUX_UNAVAILABLE;
+        if (p1 == CPM_AUX_POLL && !p2 && aux_poll)
+            return (uint32_t)aux_poll(aux_context);
+        if (p1 == CPM_AUX_WRITE && p2 <= UINT8_MAX && aux_write)
+            return (uint32_t)aux_write(aux_context, p2);
+        return CPM_AUX_ERROR;
     case M3_GETBIOS: return (uintptr_t)bios_getbios();
     default: return 0;
     }

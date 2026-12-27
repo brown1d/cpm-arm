@@ -16,11 +16,12 @@ enum {
     TERM_MIN_COLUMNS = 40, TERM_MAX_COLUMNS = 132,
     TERM_MIN_ROWS = 12, TERM_MAX_ROWS = 40,
     TERM_REPLY_CAPACITY = 64, TERM_MAX_PARAMS = 8, TERM_MAX_SEQUENCE = 64,
-    TERM_CFG_MODE = 1, TERM_CFG_COLUMNS = 2, TERM_CFG_ROWS = 4, TERM_CFG_UNKNOWN = 8
+    TERM_CFG_MODE = 1, TERM_CFG_COLUMNS = 2, TERM_CFG_ROWS = 4, TERM_CFG_UNKNOWN = 8,
+    TERM_CFG_UART = 16
 };
 
 typedef struct {
-    uint8_t mode, columns, rows, warnings;
+    uint8_t mode, columns, rows, warnings, uart_transfer;
 } cpm_terminal_config;
 
 typedef struct {

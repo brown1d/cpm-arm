@@ -11,6 +11,7 @@ The optional Games disk contains Frotz 2.55 under GPL-2.0-or-later and Zork I an
 | CP/M-ARM | Project source and local patches under GPL-3.0-or-later. See `LICENSE`. |
 | Circle | `20bc3101116de089a9a6deb6d5d909725cbf26be`, bundled as `vendor/circle.tgz`. See the archive's LICENSE, CREDITS and individual source notices. |
 | MicroEMACS 3.6 | `59db2c63d1c9b9286a787cd8592698e7df6651b5`, bundled as `vendor/microemacs-3.6.tar.gz` with its public-domain notice. [Source hash and port](../docs/microemacs.md) |
+| Microsoft GW-BASIC | Revision `edf82c2ebf6bfe099c2054e0ae125c3efe5769c4`. Source archive `vendor/gwbasic-1983.tgz`, SHA-256 `5826552b79ec7da08249af32386f342df850606aa9fd5673e209f2a98a380df7`, under the Microsoft MIT licence. |
 | FatFs | Source and notice in the pinned Circle archive at `addon/fatfs`. |
 | CP/M-M3 and Digital Research code | `88d3425f9fca587e1741565b0a7aac04a0db22e8`. Retain the original file notices in your local archive. |
 | Pi firmware | `0641c5bf25d185d5bf25d8dcafd1da6dc8fdbf68`. See `vendor/firmware/LICENCE.broadcom` or the kit's `SD/LICENCE.broadcom`. |

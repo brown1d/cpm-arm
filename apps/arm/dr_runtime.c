@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "../../cpm/arm_abi.h"
+#include "../../cpm/aux_abi.h"
 #include <stddef.h>
 #include <stdint.h>
 #undef NULL
@@ -25,6 +26,12 @@ static unsigned bios(unsigned short function, unsigned parameter)
 {
     struct bios_parm block = {function, parameter, 0};
     return bdos(50, (uintptr_t)&block);
+}
+
+int dr_aux_available(void)
+{
+    unsigned endpoint = bios(CPM_AUX_IO, CPM_AUX_INFO);
+    return endpoint != CPM_AUX_UNAVAILABLE && endpoint != CPM_AUX_ERROR;
 }
 
 void app_main(void *basepage)

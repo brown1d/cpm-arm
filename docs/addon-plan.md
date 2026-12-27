@@ -197,7 +197,7 @@ Dependencies: native ABI/loader, Phase 17 CLIB/SDK, existing A–D disk support 
 
 ## ADDON-02A — Kermit file transfers over UART
 
-**Status:** Planned.
+**Status:** UART READER/PUNCH implemented. The Kermit protocol port remains planned.
 
 Add a native `KERMIT.ARM` to ADDON-02's B: applications disk so a host can send and receive CP/M files over the Pi's hardware UART. Share B: packaging and the native ABI/CLIB with ADDON-02. The MicroEMACS port can proceed independently.
 
@@ -216,10 +216,11 @@ Start with single-file SEND and RECEIVE, a one-packet window, bounded packet len
 
 ### 2. UART and console ownership
 
-- Use the existing Pi 3B/3B+ PL011 (`UART0`) on GPIO14/15. Add an opt-in boot profile, provisionally `uart=transfer` in `cmdline.txt`. In that profile the PL011 is the dedicated transfer line and the operator uses HDMI and USB. Route any firmware or kernel diagnostics away from the wire before accepting traffic. In the ordinary profile, retain the existing UART console and serial-only recovery path. Document restoring the ordinary profile by editing the SD card if local HDMI or USB is unavailable. [Raspberry Pi UART reference](https://www.raspberrypi.com/documentation/computers/configuration.html#configure-uarts)
-- Start with 115200 baud, 8 data bits, no parity, one stop bit and no flow control. Verify a lower baud setting such as 9600 before advertising it. Use the existing 3.3 V TTL connection documented in the [release install guide](install-release.md#hardware-acceptance). Validate the actual Circle pin selection and clock on both target boards. A second simultaneous physical serial console is a separate hardware option.
-- Expose a small versioned C interface via BDOS 50 and audited BIOS function numbers. It should cover link status, exclusive acquire/release, bounded raw reads/writes and error reporting. Keep Circle devices and the monotonic timer in the Pi adapter. The application should see the same byte and timeout semantics in host tests and QEMU. Report busy, unavailable, timeout and I/O errors distinctly.
-- Give packet bytes a raw path that bypasses console echo, CR/LF and backspace conversion, terminal emulation, software flow control and BDOS break handling. Use the HDMI/USB console for CCP output, prompts, logs, progress and Ctrl-C cancellation. Release ownership and clear stale input on success, failure, cancellation and warm boot. Reject a transfer request with a clear diagnostic in the ordinary serial-console profile.
+- The Pi 3B/3B+ PL011 (UART0 on GPIO14/15) is the default serial console. Set `uart=transfer` in the `[console]` section of `CPM.INI` to assign the port to CP/M READER/PUNCH. The operator uses HDMI/USB. Recovery is to remove that line or set `uart=console`. [Commands and wiring](utilities.md#pip-over-uart)
+- BIOS READER/PUNCH and BDOS 3/4 use the selected auxiliary endpoint. PIP exposes M3's `AXI:` and `AXO:` and accepts `RDR:` and `PUN:` aliases. Both PIP and Kermit can use the dedicated transfer port, one operation at a time.
+- Kermit may access the UART byte driver directly. On CP/M-ARM the packed BIOS auxiliary interface at `0x107` gives native apps direct byte polling and writes without console handling or PIP's text conventions. Keep any platform-specific register handling inside the resident driver, so Kermit can follow the endpoint chosen by the monitor. [Auxiliary ABI](aux-abi.md)
+- Start with 115200 baud, 8N1 and no software flow control. For Kermit, implement bounded deadlines, USB Ctrl-C cancellation, and acquire/release if needed for protocol ownership. Clear or account for stale bytes on handoff and warm boot. Kernel diagnostics stay off the transfer wire. A second simultaneous physical serial console is a separate hardware option.
+- TCP socket selection belongs to FEAT-02. The Kermit protocol engine should use the same raw byte operations over UART or a future socket. [Monitor routing](feature-plan.md#auxiliary-transport-routing)
 
 ### 3. CP/M file handling and packaging
 
@@ -240,7 +241,7 @@ Re-run console, keyboard, CCP, storage and staged-release tests. Record the comm
 
 ## ADDON-02B — Native Microsoft BASIC
 
-**Status:** Planned.
+**Status:** Original design. The first native interpreter is tracked in ADDON-02C below. Full compatibility remains pending.
 
 Port Microsoft's BASIC interpreter to native AArch32 as `BASIC.ARM` on ADDON-02's B: applications disk. Provide an interactive prompt for entering, running, saving and reopening line-numbered BASIC programs. Share B: staging and the native ARM ABI/CLIB with ADDON-02. Build and test the interpreter independently of MicroEMACS and Kermit.
 
@@ -298,3 +299,12 @@ Both runs must print the squares 1, 4 and 9. After exit, `TYPE C:SQUARES.BAS` mu
 | ADDON-02B.4 | Verify the staged B: inventory and release, rerun base regressions, then repeat the workflow on a spare Pi 3B/3B+ card over HDMI/USB and serial. Record build IDs, reference versions, transcripts and image hashes. |
 
 Record implemented commands, test results and pending checks in [progress.md](progress.md) and [release-matrix.md](release-matrix.md).
+
+
+## ADDON-02C — Native BASIC
+
+The first interpreter is built as `BASIC.ARM` for the CP/M-ARM CCP and
+staged on B:. It uses a C implementation guided by the pinned Microsoft
+GW-BASIC sources. See the supported language, source provenance and
+limitations in [the BASIC guide](basic.md). Use `make check-basic` and
+`make qemu-basic` for the source, disk and native execution checks.

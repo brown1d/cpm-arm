@@ -107,8 +107,9 @@ def main(mode, private_games=None):
 
     fixtures = {name: OUTPUT / "DISKS" / name for name in DRIVES.values()}
     if mode in ("interactive-games", "interactive", "dr-interactive") and os.environ.get("CPM_MICROEMACS") == "1":
-        from microemacs import applications_disk
-        fixtures[DRIVES["B"]] = applications_disk()
+        from basic import basic_files
+        from microemacs import applications_disk, editor_files
+        fixtures[DRIVES["B"]] = applications_disk(files={**editor_files(), **basic_files()})
     with tempfile.TemporaryDirectory(dir="build") as tmp:
         work = Path(tmp)
         card = work / "card.img"

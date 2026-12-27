@@ -88,8 +88,8 @@ def verify_editor_disk(image, files):
                 raise ValueError(f"incorrect application disk records: {name}")
 
 
-def applications_disk(original=None, replace=False):
-    additions = editor_files()
+def applications_disk(original=None, replace=False, *, files=None):
+    additions = editor_files() if files is None else files
     if original is None:
         data = image_bytes({**seeds("B"), **additions})
     else:
@@ -152,12 +152,17 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=("prepare", "stage", "check"))
     parser.add_argument("image", type=Path, nargs="?")
     parser.add_argument("--replace", action="store_true")
+    parser.add_argument("--with-basic", action="store_true")
     args = parser.parse_args()
     try:
         if args.action == "prepare":
             prepare()
         elif args.action == "stage":
-            applications_disk(args.image, args.replace)
+            files = editor_files()
+            if args.with_basic:
+                from basic import basic_files
+                files.update(basic_files())
+            applications_disk(args.image, args.replace, files=files)
         else:
             check()
     except (ValueError, OSError, subprocess.CalledProcessError) as error:

@@ -199,15 +199,18 @@ static void configurations(void)
 {
     static const struct {
         const char *ini;
-        unsigned mode, columns, rows, warnings, drives;
+        unsigned mode, columns, rows, warnings, drives, transfer;
     } cases[] = {
-        {"[drives]\nA=/A.DSK\n", CPM_TERM_VT102, 80, 25, 0, 1},
+        {"[drives]\nA=/A.DSK\n", CPM_TERM_VT102, 80, 25, 0, 1, 0},
         {"[console]\nterminal=adm-3a\ncolumns=100\nrows = 24\n[drives]\na=/A.DSK\nB=/B.DSK\n",
-         CPM_TERM_ADM3A, 100, 24, 0, 2},
+         CPM_TERM_ADM3A, 100, 24, 0, 2, 0},
         {"[drives]\nA=/A.DSK\n[console]\nterminal=BAD\ncolumns=99999999\nrows=24\nunknown=foo\n",
-         CPM_TERM_VT102, 80, 24, TERM_CFG_MODE | TERM_CFG_COLUMNS | TERM_CFG_UNKNOWN, 1},
+         CPM_TERM_VT102, 80, 24, TERM_CFG_MODE | TERM_CFG_COLUMNS | TERM_CFG_UNKNOWN, 1, 0},
         {"[drives]\nA=/A.DSK\n[console]\nterminal=VT52\nrows=24\nrows=25\ncolumns=79\n",
-         CPM_TERM_VT52, 79, 25, TERM_CFG_ROWS, 1},
+         CPM_TERM_VT52, 79, 25, TERM_CFG_ROWS, 1, 0},
+        {"[drives]\nA=/A.DSK\n[console]\nUART = Transfer\n", CPM_TERM_VT102, 80, 25, 0, 1, 1},
+        {"[drives]\nA=/A.DSK\n[console]\nuart=transfer\nuart=transfer\n",
+         CPM_TERM_VT102, 80, 25, TERM_CFG_UART, 1, 0},
     };
     cpm_disk_backend backend = {.open = open_mock};
     for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
@@ -218,7 +221,8 @@ static void configurations(void)
               strlen(cases[i].ini), 0, &config) == CPM_DISK_OK);
         assert(calls == cases[i].drives && disks.open_mask == (1u << calls) - 1);
         assert(config.mode == cases[i].mode && config.columns == cases[i].columns &&
-               config.rows == cases[i].rows && config.warnings == cases[i].warnings);
+               config.rows == cases[i].rows && config.warnings == cases[i].warnings &&
+               config.uart_transfer == cases[i].transfer);
     }
 }
 

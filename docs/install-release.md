@@ -12,6 +12,13 @@ Drive A comes with Digital Research ED, PIP and STAT, plus the CP/M-ARM DUMP, CO
 
 The default kit includes MicroEMACS 3.6 on B:. Enter `B:`, then `EMACS C:NOTES.TXT`. Preserve your working `APPS.DSK` during an upgrade and stage a separate copy with the editor. [MicroEMACS commands and image upgrade](docs/microemacs.md)
 
+The default B: image also includes BASIC. Run `BASIC SQUARES.BAS` from
+B: and use `SYSTEM` to return to CP/M. [BASIC guide](docs/basic.md)
+
+For a dedicated PIP transfer port, add `uart=transfer` under `[console]`
+in the card's `CPM.INI` and operate the console from HDMI and USB.
+[PIP READER/PUNCH and serial settings](docs/utilities.md#pip-over-uart)
+
 The default kit includes the optional Games disk on E:. Select `E:` and run `FROTZ ZORK1.Z3` or `FROTZ ZORK2.Z3`. Use `make BASE_ONLY=1 release` for a kit with drives A–D and the base B: applications image. Preserve an existing `GAMES.DSK` when updating a working card. [Games setup and save migration](docs/games.md)
 
 Before first boot, verify the copied SD files on macOS with the following commands. Set the two paths to the actual kit and spare volume.

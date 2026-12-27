@@ -11,6 +11,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from basic import ARCHIVE as BASIC_ARCHIVE, FILES as BASIC_FILES, LICENSE as BASIC_LICENSE
+from basic import basic_files, check_source as check_basic_source
 from disks import GAMES_IMAGE, GAMES_TERMINAL_INI, TERMINAL_APPS, TERMINAL_INI
 from disks import DEFAULT_APPS, DEVELOPMENT_APPS, SDK_FILES, DISKDEFS, DRIVES, IMAGE_BYTES, INI, NATIVE_SOURCES, NATIVE_TOOLS
 from disks import image_bytes, native_sources, record_data, seeds
@@ -30,6 +32,7 @@ TERMINAL_KIT_DOCS = ("docs/terminal.md", "cpm/terminal_abi.h", "tests/terminal_p
 GAMES_KIT_FILES = {f"SD/DISKS/{GAMES_IMAGE}", "docs/games.md", "notices/Frotz-COPYING",
                    "notices/Frotz-AUTHORS", "notices/Zork-LICENSE"}
 EDITOR_KIT_FILES = {"docs/microemacs.md", "notices/MicroEMACS-UNLICENSE"}
+BASIC_KIT_FILES = {"docs/basic.md", "notices/Microsoft-BASIC-MIT"}
 EDITOR_NAMES = {"EMACS.ARM", "EMACS.HLP", "EMACS.TXT", "EMACS.LIC"}
 NATIVE_KIT_DOCS = ("docs/native-tools.md", "docs/native-tools-plan.md",
                    *(f"tests/toolchain/{file}" for file in NATIVE_SOURCES.values()))
@@ -96,7 +99,7 @@ def publish(stage, label, *, latest=False):
     print(f"PASS staged {target}")
 
 
-def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal=None, games=None, editor=None):
+def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal=None, games=None, editor=None, basic=None):
     result = {"build_id": identifier, "target": "Raspberry Pi 3B/3B+ AArch32", "gcc": GCC_VERSION,
             "circle": ARCHIVES["circle"][0], "cpm_m3": ARCHIVES["cpm-m3"][0], "firmware": FW,
             "applications": apps}
@@ -110,6 +113,8 @@ def metadata(identifier, apps, utility_set=None, native_toolchain=None, terminal
         result["games"] = games
     if editor is not None:
         result["microemacs"] = editor
+    if basic is not None:
+        result["basic"] = basic
     return result
 
 
@@ -139,6 +144,7 @@ def local_release(base_only=False):
         (stage / "diskdefs").write_text(DISKDEFS, encoding="ascii")
         (stage / "SD" / "DISKS").mkdir()
         editor = {} if base_only else editor_files()
+        basic = {} if base_only else basic_files()
         for drive, name in DRIVES.items():
             files = seeds(drive)
             if drive == "A":
@@ -149,6 +155,7 @@ def local_release(base_only=False):
                 files["PROBE.DAT"] = PROBE
             if drive == "B":
                 files.update(editor)
+                files.update(basic)
             (stage / "SD" / "DISKS" / name).write_bytes(image_bytes(files))
         games = None
         if not base_only:
@@ -165,10 +172,15 @@ def local_release(base_only=False):
                                      for name, data in applications.items()}, DR_UTILITY_SET,
                         NATIVE_TOOLCHAIN, TERMINAL_VERSION, games,
                         {name: [len(data), hashlib.sha256(data).hexdigest()]
-                         for name, data in editor.items()} if editor else None)
+                         for name, data in editor.items()} if editor else None,
+                        {name: [len(data), hashlib.sha256(data).hexdigest()]
+                         for name, data in basic.items()} if basic else None)
         if editor:
             copy_file(Path("docs/microemacs.md"), stage / "docs/microemacs.md")
             copy_file(EDITOR_SOURCE / "UNLICENSE", stage / "notices/MicroEMACS-UNLICENSE")
+        if basic:
+            copy_file(Path("docs/basic.md"), stage / "docs/basic.md")
+            copy_file(BASIC_LICENSE, stage / "notices/Microsoft-BASIC-MIT")
         (stage / "BUILD.json").write_text(json.dumps(info, indent=2) + "\n", encoding="ascii")
         verify_contents(stage)
         publish(stage, f"cpm-arm-local-{identifier}", latest=True)
@@ -183,6 +195,8 @@ def source_release():
                             "sdk/Dockerfile", "sdk/cpm-sdk.mk")))
     names.add(FROTZ)
     names.add(EDITOR_ARCHIVE)
+    names.update((BASIC_ARCHIVE, *(Path("apps/basic") / name for name in BASIC_FILES[1:])))
+    check_basic_source()
     names.update(Path("apps/microemacs") / name for name in ("EMACS.HLP", "EMACS.TXT"))
     names.update(STORY_ROOT / name for name in (*story_files(), "LICENSE"))
     for directory in SOURCE_DIRS:
@@ -245,15 +259,18 @@ def verify_contents(root):
     terminal = info.get("terminal")
     games = info.get("games")
     editor = info.get("microemacs")
+    basic = info.get("basic")
     require(terminal is None or (type(terminal) is int and terminal == TERMINAL_VERSION),
             "invalid terminal version")
     require(games is None or (terminal == TERMINAL_VERSION and isinstance(games, dict) and
             set(games) == {"frotz"} and isinstance(games["frotz"], str) and
             re.fullmatch(r"[0-9a-f]{64}", games["frotz"])), "invalid Games metadata")
-    require(editor is None or (terminal == TERMINAL_VERSION and isinstance(editor, dict) and
-            set(editor) == EDITOR_NAMES and all(isinstance(fields, list) and len(fields) == 2 and
-            type(fields[0]) is int and 0 < fields[0] <= IMAGE_BYTES and isinstance(fields[1], str) and
-            re.fullmatch(r"[0-9a-f]{64}", fields[1]) for fields in editor.values())), "invalid MicroEMACS metadata")
+    for package, expected in ((editor, EDITOR_NAMES), (basic, set(BASIC_FILES))):
+        require(package is None or (terminal == TERMINAL_VERSION and isinstance(package, dict) and
+                set(package) == expected and all(isinstance(fields, list) and len(fields) == 2 and
+                type(fields[0]) is int and 0 < fields[0] <= IMAGE_BYTES and isinstance(fields[1], str) and
+                re.fullmatch(r"[0-9a-f]{64}", fields[1]) for fields in package.values())),
+                "invalid B: add-on metadata")
     ini = GAMES_TERMINAL_INI if games else TERMINAL_INI if terminal else INI
     require((root / "SD" / "CPM.INI").read_bytes() == ini.encode("ascii"), "incorrect CPM.INI")
     if terminal:
@@ -268,7 +285,7 @@ def verify_contents(root):
         names = (*names, *DEVELOPMENT_APPS)
     require((utility_set is None or utility_set == DR_UTILITY_SET) and
             isinstance(programs, dict) and set(programs) == set(names) and
-            info == metadata(info["build_id"], programs, utility_set, native_toolchain, terminal, games, editor),
+            info == metadata(info["build_id"], programs, utility_set, native_toolchain, terminal, games, editor, basic),
             "invalid release metadata")
     banner = f"CP/M-ARM build={info['build_id']} AArch32\n".encode("ascii")
     require(banner in (root / "SD" / IMAGE).read_bytes(),
@@ -290,20 +307,20 @@ def verify_contents(root):
                 if native_toolchain == NATIVE_TOOLCHAIN:
                     files.update({name: (root / "CPM-SDK" / name).read_bytes()
                                   for name in SDK_FILES})
-            editors = editor if drive == "B" and editor else {}
-            require(names_on_disk(root, image) == sorted([*files, *applications, *editors]),
+            additions = {**(editor or {}), **(basic or {})} if drive == "B" else {}
+            require(names_on_disk(root, image) == sorted([*files, *applications, *additions]),
                     f"incorrect directory: drive {drive}")
             for name, data in files.items():
                 require(extract(root, image, name, Path(temp) / name) == record_data(data),
                         f"incorrect records: {drive}:{name}")
             for name, checksum in applications.items():
                 verify_program(extract(root, image, name, Path(temp) / name), checksum, name)
-            for name, (length, checksum) in editors.items():
+            for name, (length, checksum) in additions.items():
                 records = extract(root, image, name, Path(temp) / name)
                 data = records[:length]
                 require(len(data) == length and records == record_data(data) and
-                        hashlib.sha256(data).hexdigest() == checksum, f"incorrect MicroEMACS records: {name}")
-                if name == "EMACS.ARM":
+                        hashlib.sha256(data).hexdigest() == checksum, f"incorrect add-on records: {name}")
+                if name.endswith(".ARM"):
                     verify_program(records, checksum, name)
     if games:
         records = inspect_disk(root / "SD" / "DISKS" / GAMES_IMAGE)
@@ -345,6 +362,8 @@ def verify_release(root):
         expected |= GAMES_KIT_FILES
     if info.get("microemacs") is not None:
         expected |= EDITOR_KIT_FILES
+    if info.get("basic") is not None:
+        expected |= BASIC_KIT_FILES
     require(actual == expected,
             f"release inventory differs (missing {sorted(expected - actual)}, extra {sorted(actual - expected)})")
     recorded = (root / "SHA256SUMS").read_bytes()

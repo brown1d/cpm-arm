@@ -6,6 +6,9 @@
 #include <circle/interrupt.h>
 #include <circle/koptions.h>
 #include <circle/memory.h>
+#include <circle/logger.h>
+#include <circle/machineinfo.h>
+#include <circle/string.h>
 #include <circle/memorymap.h>
 #include <circle/serial.h>
 #include <circle/timer.h>
@@ -17,6 +20,8 @@
 #include "../../bios/console_backend.h"
 #include "../../bios/m3_bios.h"
 #include "../../cpm/session.h"
+#include "../../cpm/aux_abi.h"
+#include "build_id.h"
 #include "console.h"
 #include "storage.h"
 #include "terminal_display.h"
@@ -31,27 +36,27 @@ class PiConsole {
 public:
     PiConsole(CSerialDevice &uart, CTimer &clock) : uart(uart), timer(clock) {}
 
-    void Initialize(const cpm_terminal_config &config, CBcmFrameBuffer *fb)
+    const char *Initialize(const cpm_terminal_config &config, CBcmFrameBuffer *fb)
     {
+        const char *warning = nullptr;
+        transfer = config.uart_transfer;
         cpm_terminal_init(&terminal, config.mode, config.columns, config.rows);
         if (fb && !display.Bind(*fb, terminal)) {
             cpm_terminal_init(&terminal, config.mode, TERM_DEFAULT_COLUMNS, TERM_DEFAULT_ROWS);
-            if (display.Bind(*fb, terminal)) {
-                static const char warning[] = "CONSOLE grid exceeds display; using 80x25\n";
-                uart.Write(warning, sizeof warning - 1);
-            } else {
-                static const char warning[] = "CONSOLE framebuffer too small for 80x25; using serial\n";
-                uart.Write(warning, sizeof warning - 1);
-            }
+            warning = display.Bind(*fb, terminal)
+                ? "CONSOLE grid exceeds display; using 80x25\n"
+                : "CONSOLE framebuffer too small for 80x25\n";
         }
         keyboardFlags = cpm_terminal_key_flags(&terminal);
         display.Refresh(terminal, timer.GetTicks());
+        return warning;
     }
 
     CSerialDevice &uart;
     CTimer &timer;
     TerminalDisplay display;
     bool localInput = false;
+    bool transfer = false;
     CUSBHCIDevice *usb = nullptr;
     CKeyboardBuffer *keyboard = nullptr;
 
@@ -76,7 +81,7 @@ public:
             console.localInput = true;
             return byte;
         }
-        if (console.uart.Read(&byte, 1) != 1) return -1;
+        if (console.transfer || console.uart.Read(&byte, 1) != 1) return -1;
         console.localInput = false;
         cpm_terminal_discard_replies(&terminal);
         return byte;
@@ -85,11 +90,39 @@ public:
     static void Write(void *context, unsigned char byte)
     {
         auto &console = *static_cast<PiConsole *>(context);
-        console.uart.Write(&byte, 1);
+        if (!console.transfer) console.uart.Write(&byte, 1);
         cpm_terminal_feed(&terminal, byte);
         if (!console.localInput) cpm_terminal_discard_replies(&terminal);
         keyboardFlags = cpm_terminal_key_flags(&terminal);
         console.display.Refresh(terminal, console.timer.GetTicks());
+    }
+
+    static int AuxPoll(void *context)
+    {
+        auto &console = *static_cast<PiConsole *>(context);
+        unsigned char byte;
+        int count = console.uart.Read(&byte, 1);
+        if (count < 0) return -1;
+        return count == 1 ? static_cast<int>(byte) : static_cast<int>(CPM_AUX_EMPTY);
+    }
+
+    static int AuxWrite(void *context, uint8_t byte)
+    {
+        auto &console = *static_cast<PiConsole *>(context);
+        return console.uart.Write(&byte, 1) == 1 ? 0 : -1;
+    }
+
+    void Diagnostic(const char *message)
+    {
+        if (!transfer) {
+            CString text(message);
+            uart.Write((const char *)text, text.GetLength());
+            return;
+        }
+        for (const char *p = message; *p; ++p) {
+            if (*p == '\n') Write(this, '\r');
+            Write(this, *p);
+        }
     }
 
     static int Reply(void *context, int consume)
@@ -145,7 +178,7 @@ private:
     }
 };
 
-void CheckTpa(CSerialDevice &uart, const CBcmFrameBuffer *framebuffer)
+void CheckTpa(const CBcmFrameBuffer *framebuffer)
 {
     const auto start = reinterpret_cast<uintptr_t>(__cpm_tpa_start);
     const auto end = reinterpret_cast<uintptr_t>(__cpm_tpa_end);
@@ -155,8 +188,7 @@ void CheckTpa(CSerialDevice &uart, const CBcmFrameBuffer *framebuffer)
     if (start < MEM_KERNEL_START || end <= start || end - start != 16 * MEGABYTE ||
         end > MEM_KERNEL_END || CMemorySystem::Get()->GetMemSize() <= MEM_HEAP_START + PAGE_RESERVE ||
         overlaps_screen) {
-        static const char error[] = "FAIL CP/M TPA memory layout\n";
-        uart.Write(error, sizeof error - 1);
+        CLogger::Get()->Write("CPM", LogError, "FAIL CP/M TPA memory layout");
         halt();
     }
 }
@@ -200,7 +232,7 @@ extern "C" void cpm_sync_executable()
 
 [[noreturn]] void RunConsole(CSerialDevice &uart)
 {
-    CheckTpa(uart, nullptr);
+    CheckTpa(nullptr);
     CKernelOptions options;
     CExceptionHandler exceptions;
     CBcmFrameBuffer screen(options.GetWidth(), options.GetHeight(), 32);
@@ -211,15 +243,36 @@ extern "C" void cpm_sync_executable()
     PiConsole console(uart, timer);
 
     bool screen_ready = screen.Initialize();
-    CheckTpa(uart, &screen);
+    CheckTpa(&screen);
     if (interrupts.Initialize() && timer.Initialize()) {
-        storage.Initialize(uart);
+        storage.Initialize();
         if (usb.Initialize())
             console.usb = &usb;
     }
 
-    console.Initialize(storage.ConsoleConfig(), screen_ready ? &screen : nullptr);
+    const char *display_warning = console.Initialize(storage.ConsoleConfig(), screen_ready ? &screen : nullptr);
+    console.Diagnostic("CP/M-ARM build=" BUILD_ID " AArch32\n");
+    CLogger::Get()->Initialize(console.transfer ? nullptr : &uart);
+    auto *board = CMachineInfo::Get();
+    auto *memory = CMemorySystem::Get();
+    if (!board || !memory || !memory->GetMemSize() || board->GetModelMajor() != 3) {
+        console.Diagnostic("FAIL Pi 3 memory or machine discovery\n");
+        halt();
+    }
+    CString info;
+    info.Format("Board=%s RAM=%u MiB ARM=%u MiB\n", board->GetMachineName(),
+                board->GetRAMSize(), (unsigned)(memory->GetMemSize() >> 20));
+    console.Diagnostic(info);
+    console.Diagnostic("READY\n");
+    CLogger::Get()->SetNewTarget(nullptr);
+    console.Diagnostic(storage.Diagnostics());
+    if (display_warning)
+        console.Diagnostic(display_warning);
+    if (console.transfer)
+        console.Diagnostic("UART is assigned to READER/PUNCH\n");
     uart.SetOptions(0);
+    if (console.transfer)
+        cpm_bios_bind_aux(PiConsole::AuxPoll, PiConsole::AuxWrite, &console);
     cpm_console_bind(PiConsole::Read, PiConsole::Write, &console);
     cpm_console_bind_control(PiConsole::Control);
     cpm_console_bind_reply(PiConsole::Reply);

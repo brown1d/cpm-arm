@@ -1,0 +1,11 @@
+CP/M-ARM BASIC
+
+At the CCP enter B: and then BASIC, or BASIC SQUARES.BAS.
+Enter numbered lines, LIST, and RUN. Replace a line with the same
+number, or delete it by entering its number alone. SYSTEM returns to CP/M.
+Ctrl-C stops a program or cancels input. Enter NEW to clear the program.
+
+SAVE "C:PROGRAM.BAS",A and LOAD "C:PROGRAM.BAS" use ASCII source.
+Use OPEN "O",#1,"C:DATA.TXT" to write and "I" to read.
+PRINT #1,"Text", LINE INPUT #1,A$, EOF(1) and CLOSE #1 use text files.
+The release's docs/basic.md lists the supported syntax and limits.

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "storage.h"
-#include <circle/serial.h>
 #include <circle/string.h>
 #include <circle/util.h>
 
@@ -16,11 +15,6 @@ cpm_disk_result Result(FRESULT result)
     case FR_WRITE_PROTECTED: return CPM_DISK_READ_ONLY;
     default: return CPM_DISK_IO;
     }
-}
-
-void Print(CSerialDevice &uart, const char *text)
-{
-    uart.Write(text, strlen(text));
 }
 
 cpm_disk_result Sample(cpm_disk_set &drives, unsigned drive, uint32_t &hash)
@@ -47,22 +41,30 @@ PiStorage::PiStorage(CInterruptSystem &interrupts, CTimer &timer)
     cpm_terminal_defaults(&console);
 }
 
-void PiStorage::Initialize(CSerialDevice &uart, bool read_only)
+void PiStorage::Report(const char *text)
+{
+    size_t used = strlen(diagnostics);
+    size_t length = strlen(text);
+    if (length < sizeof diagnostics - used)
+        memcpy(diagnostics + used, text, length + 1);
+}
+
+void PiStorage::Initialize(bool read_only)
 {
     if (!card.Initialize()) {
-        Print(uart, "DISK A: unavailable (SD initialization)\n");
+        Report("DISK A: unavailable (SD initialization)\n");
         return;
     }
     FRESULT mounted = f_mount(&volume, Volume, 1);
     if (mounted != FR_OK) {
         CString status;
         status.Format("DISK A: unavailable (FAT32 mount, FatFs %u)\n", (unsigned)mounted);
-        Print(uart, status);
+        Report(status);
         f_mount(nullptr, Volume, 0);
         return;
     }
     if (volume.fs_type != FS_FAT32) {
-        Print(uart, "DISK A: unavailable (expected FAT32)\n");
+        Report("DISK A: unavailable (expected FAT32)\n");
         f_mount(nullptr, Volume, 0);
         return;
     }
@@ -81,18 +83,20 @@ void PiStorage::Initialize(CSerialDevice &uart, bool read_only)
     cpm_disk_result opened = result == FR_OK ?
         cpm_disks_open_config(&drives, &backend, this, ini, length, read_only, &console) : Result(result);
     if (console.warnings & TERM_CFG_MODE)
-        Print(uart, "CONSOLE invalid terminal; using VT102\n");
+        Report("CONSOLE invalid terminal; using VT102\n");
     if (console.warnings & TERM_CFG_COLUMNS)
-        Print(uart, "CONSOLE invalid columns; using 80\n");
+        Report("CONSOLE invalid columns; using 80\n");
     if (console.warnings & TERM_CFG_ROWS)
-        Print(uart, "CONSOLE invalid rows; using 25\n");
+        Report("CONSOLE invalid rows; using 25\n");
+    if (console.warnings & TERM_CFG_UART)
+        Report("CONSOLE invalid or duplicate uart setting; using console\n");
     if (console.warnings & TERM_CFG_UNKNOWN)
-        Print(uart, "CONSOLE unknown or malformed setting\n");
+        Report("CONSOLE unknown or malformed setting\n");
     if (opened != CPM_DISK_OK) {
         CString status;
         status.Format("DISK A: %s (%s)\n", cpm_disk_result_text(opened),
                       result == FR_OK && opened != CPM_DISK_CONFIG ? "image" : "CPM.INI");
-        Print(uart, status);
+        Report(status);
         f_mount(nullptr, Volume, 0);
         return;
     }
@@ -106,7 +110,7 @@ void PiStorage::Initialize(CSerialDevice &uart, bool read_only)
                           drives.read_only_mask & (1u << drive) ? "read-only" : "read/write", hash);
         else
             status.Format("DISK %c: %s\n", 'A' + drive, cpm_disk_result_text(sample));
-        Print(uart, status);
+        Report(status);
     }
 }
 

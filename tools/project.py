@@ -131,6 +131,7 @@ def build_id():
                                   "apps/console_echo.c", "apps/console_echo.h", "Makefile",
                                   "bios/record_disk.c", "bios/record_disk.h", "bios/terminal.c",
                                   "bios/terminal.h", "bios/terminal_config.c", "cpm/terminal_abi.h",
+                                  "cpm/aux_abi.h",
                                   "bios/m3_bios.c", "bios/m3_bios.h",
                                   "cpm/config.h", "cpm/session.c", "cpm/session.h",
                                   "cpm/arm_abi.h", "cpm/arm_image.h", "cpm/arm_image.c", "cpm/arm_debug.h", "cpm/arm_debug.c", "cpm/native.c", "cpm/native.h",

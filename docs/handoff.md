@@ -45,9 +45,9 @@ The private Hitchhiker’s importer needs the user's authorized version 3 story 
 
 ADDON-02 installs native MicroEMACS 3.6 on B:. The editor uses the FEAT-01 terminal profiles and a scoped BIOS raw-console lease so Ctrl-C reaches the editor without the ordinary BDOS break check intercepting it. Use `make check-microemacs qemu-microemacs` and `make release` followed by `make verify qemu-release`. Next, boot the staged kit on a spare Pi 3 card and record USB/HDMI, serial-only and cold-boot persistence results for all four terminal personalities. [MicroEMACS guide](microemacs.md)
 
-ADDON-02A plans native Kermit on B:. Start by auditing and pinning E-Kermit and checking exclusive access to the Pi 3 PL011 in an opt-in transfer profile. Drive QEMU's CCP over emulated USB and verify both transfer directions against host C-Kermit over the emulated UART. Implementation and physical acceptance are pending. [Kermit roadmap](addon-plan.md#addon-02a--kermit-file-transfers-over-uart)
+The Kermit track now provides a PL011 transfer profile with BIOS READER/PUNCH, PIP aliases and a raw byte interface. Next, test the hardware profile and port the Kermit protocol engine on top. The resident monitor specification covers shared UART and TCP routing. [PIP over UART](utilities.md#pip-over-uart) · [Monitor routing](feature-plan.md#auxiliary-transport-routing)
 
-ADDON-02B plans native Microsoft BASIC on B:. Start by auditing and pinning Microsoft's MIT-licensed GW-BASIC source, then port the tokenizer, evaluator and runtime through the ARM ABI and CLIB. Compare the common language and ASCII `.BAS` files with licensed BASIC-80 5.21 on CP/M-80. Implementation and physical acceptance are pending. [Microsoft BASIC roadmap](addon-plan.md#addon-02b--native-microsoft-basic)
+ADDON-02C ships native BASIC on B:. Check `make check-basic qemu-basic` and the staged-kit test. Next, run the sample and save/reload workflow on a spare Pi card and compare ASCII sources and the common language against an authorized CP/M-80 BASIC-80 5.21 reference. [BASIC guide](basic.md)
 
 ## Disk and program architecture
 

@@ -76,3 +76,28 @@ DUMP, COPY and DDT-ARM are original CP/M-ARM utilities. The pinned CP/M-M3 archi
 | `DDT HELLO.ARM` | Opens the native ARM image monitor. `E FILE.ARM` loads an image, `D [start[,end]]` displays bytes at hexadecimal load addresses, `S address byte` changes a payload byte in the private buffer, `X` shows the entry and state, and `Q` exits. It accepts version 1 ARM and Thumb images up to 128 KiB. Edits stay in memory. Execution, live registers, breakpoints and single-stepping are outside this subset. |
 
 The original CP/M-68K manuals describe DUMP, whole-disk COPY and DDT for 68000 programs. The ARM builds use the formats and storage drivers of this port. [CP/M-68K Programmer's Guide, chapters 7–8](https://www.bitsavers.org/pdf/digitalResearch/cpm-68k/CPM-68K_Programmers_Guide_Jun83.pdf) · [CP/M-68K User's Guide, COPY](https://bitsavers.trailing-edge.com/pdf/digitalResearch/cpm-68k/CPM-68K_Users_Guide_Jun83.pdf#page=49)
+
+## PIP over UART
+
+With the power off, attach the same 3.3 V TTL serial adapter as for the
+serial console. On a working copy of the SD card add `uart=transfer`
+under `[console]` in `CPM.INI`. If a console section already exists,
+add the setting there. Boot with HDMI and a USB keyboard. Keep the host
+serial terminal at 115200 baud, 8N1, with local echo and flow control off.
+
+```text
+A>PIP C:IN.TXT=RDR:
+A>PIP PUN:=C:IN.TXT
+```
+
+After launching the first command, send plain ASCII text over UART, using
+CR/LF for line endings and a Ctrl-Z byte to end input. Pace the host
+sender to allow time for SD writes. The second command sends the text
+back through the UART. Use `AXI:` and `AXO:` for the same devices with
+the original M3 names. PIP's reader strips bit 7 and treats Ctrl-Z as text
+EOF. Run `SYNC` before powering off. Remove `uart=transfer` or change it
+to `uart=console` to restore the UART console.
+
+Use `make qemu-aux` to exercise both pairs of PIP names. The test drives
+the CCP by USB, checks the UART bytes and extracts the written CP/M
+records on the host.

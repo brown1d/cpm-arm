@@ -8,6 +8,8 @@
 extern "C" {
 #endif
 
+void cpm_bios_bind_aux(int (*poll)(void *), int (*write)(void *, uint8_t), void *context);
+
 /* AArch32 ABI of the pinned CP/M-M3 bios.h and cpm.h. Native pointers below
    also allow the hardware-independent BIOS to run in a 64-bit host test. */
 typedef struct {

@@ -100,7 +100,7 @@ The guest compatibility track adds a Z80 execution environment with separate 64 
 
 ## Optional add-ons
 
-The [add-on roadmap](addon-plan.md) covers ADDON-01 for native Frotz and Zork on E:, ADDON-02 for native MicroEMACS on B:, [ADDON-02A for native Kermit file transfers over UART](addon-plan.md#addon-02a--kermit-file-transfers-over-uart), and [ADDON-02B for native Microsoft BASIC](addon-plan.md#addon-02b--native-microsoft-basic). Kermit and BASIC share B: packaging and can proceed independently of the editor port.
+The [add-on roadmap](addon-plan.md) covers ADDON-01 for native Frotz and Zork on E:, ADDON-02 for native MicroEMACS on B:, [ADDON-02A for native Kermit file transfers over UART](addon-plan.md#addon-02a--kermit-file-transfers-over-uart), and [ADDON-02B for native Microsoft BASIC](addon-plan.md#addon-02b--native-microsoft-basic). ADDON-02C ships the first [native BASIC interpreter](basic.md). PIP uses the auxiliary UART transfer profile planned for Kermit, with future [monitor routing](feature-plan.md#auxiliary-transport-routing).
 
 ## Defect tracking
 

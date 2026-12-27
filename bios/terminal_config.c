@@ -14,7 +14,7 @@ static bool equals(const char *p, size_t n, const char *word)
 
 void cpm_terminal_defaults(cpm_terminal_config *config)
 {
-    *config = (cpm_terminal_config){CPM_TERM_VT102, TERM_DEFAULT_COLUMNS, TERM_DEFAULT_ROWS, 0};
+    *config = (cpm_terminal_config){CPM_TERM_VT102, TERM_DEFAULT_COLUMNS, TERM_DEFAULT_ROWS, 0, 0};
 }
 
 unsigned cpm_terminal_mode(const char *text, size_t size)
@@ -69,6 +69,15 @@ void cpm_terminal_config_line(cpm_terminal_config *c, const char *start, const c
         fallback = TERM_DEFAULT_ROWS;
         target = &c->rows;
         setting = dimension(value, end, TERM_MIN_ROWS, TERM_MAX_ROWS);
+    } else if (equals(start, length, "UART")) {
+        field = TERM_CFG_UART;
+        fallback = 0;
+        target = &c->uart_transfer;
+        setting = equals(value, end - value, "TRANSFER");
+        if (!setting && !(*seen & field) && equals(value, end - value, "CONSOLE")) {
+            *seen |= field;
+            return;
+        }
     } else {
         c->warnings |= TERM_CFG_UNKNOWN;
         return;

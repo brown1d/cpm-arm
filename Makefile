@@ -2,6 +2,7 @@ PY = python3
 ifneq ($(BASE_ONLY),1)
 OPTIONAL_GAMES = games
 OPTIONAL_EDITOR = microemacs
+OPTIONAL_BASIC = basic
 endif
 # Use the Pi 3 system timer on hardware and under QEMU.
 # Circle consumes the kernel reservation in both startup.S and its C++ memory
@@ -62,7 +63,7 @@ build/dr-apps/ed.o build/dr-apps/pip.o: build/dr-apps/%.o: build/dr-apps/%.c app
 	arm-none-eabi-gcc $(DR_FLAGS) -O0 -include apps/arm/dr_runtime.h -Dsetjmp=dr_setjmp -Dlongjmp=dr_longjmp -c $< -o $@
 build/dr-apps/stat.o build/dr-apps/qsort.o: build/dr-apps/%.o: build/dr-apps/input | m3-input
 	arm-none-eabi-gcc $(DR_FLAGS) -O0 -c $(DR_SRC)/$*.c -o $@
-build/dr-apps/runtime.o: apps/arm/dr_runtime.c cpm/arm_abi.h build/dr-apps/input
+build/dr-apps/runtime.o: apps/arm/dr_runtime.c cpm/arm_abi.h cpm/aux_abi.h build/dr-apps/input
 	arm-none-eabi-gcc $(DR_FLAGS) -O2 -Wall -Wextra -Werror -c $< -o $@
 build/dr-apps/context.o: apps/arm/dr_context.S
 	mkdir -p build/dr-apps
@@ -144,7 +145,7 @@ qemu-storage: bootdir build/entry.bin disks
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_storage.py
 qemu-ccp: bootdir build/entry.bin disks
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_ccp.py ccp
-qemu-interactive: bootdir build/entry.bin disks apps $(OPTIONAL_GAMES) $(OPTIONAL_EDITOR)
+qemu-interactive: bootdir build/entry.bin disks apps $(OPTIONAL_GAMES) $(OPTIONAL_EDITOR) $(OPTIONAL_BASIC)
 	PATH="$(CURDIR)/deps/mtools/bin:$$PATH" CPM_MICROEMACS=$(if $(OPTIONAL_EDITOR),1,0) $(PY) tools/qemu_ccp.py $(if $(OPTIONAL_GAMES),interactive-games $(if $(GAMES_DISK),"$(GAMES_DISK)"),interactive)
 qemu-dr-interactive: qemu-interactive
 qemu-native: bootdir build/entry.bin disks apps build/apps/ABITEST.ARM
@@ -155,7 +156,7 @@ qemu-phase09-utilities: bootdir build/entry.bin disks phase09-apps
 qemu-dr-utilities: bootdir build/entry.bin disks apps
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_dr_utilities.py
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_extra_utilities.py
-release: bootdir apps sdk build/apps/ABITEST.ARM $(OPTIONAL_GAMES) $(OPTIONAL_EDITOR)
+release: bootdir apps sdk build/apps/ABITEST.ARM $(OPTIONAL_GAMES) $(OPTIONAL_EDITOR) $(OPTIONAL_BASIC)
 	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/release.py stage $(if $(OPTIONAL_GAMES),,--base-only)
 release-source:
 	$(PY) tools/release.py source
@@ -334,8 +335,8 @@ build/microemacs/EMACS.ARM: build/sdk/HEAD.O build/sdk/CRT0.O $(MICROEMACS_OBJEC
 	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
 
 .PHONY: apps-disk check-microemacs qemu-microemacs
-apps-disk: microemacs
-	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/microemacs.py stage $(if $(APPS_DISK),"$(APPS_DISK)") $(if $(filter 1,$(REPLACE)),--replace)
+apps-disk: microemacs basic
+	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/microemacs.py stage $(if $(APPS_DISK),"$(APPS_DISK)") --with-basic $(if $(filter 1,$(REPLACE)),--replace)
 check-microemacs: microemacs build/microemacs/test-keys
 	./build/microemacs/test-keys
 	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/microemacs.py check
@@ -343,3 +344,23 @@ qemu-microemacs: bootdir build/entry.bin disks microemacs build/apps/TERM.ARM
 	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_microemacs.py
 build/microemacs/test-keys: tests/test_microemacs_keys.c apps/microemacs/terminal.c apps/microemacs/port.h cpm/terminal_abi.h build/microemacs/source
 	$(CC) -std=c11 -Wall -Wextra -Werror -Wno-strict-prototypes -I$(MICROEMACS_DIR) -o $@ tests/test_microemacs_keys.c apps/microemacs/terminal.c
+
+.PHONY: qemu-aux
+qemu-aux: bootdir build/entry.bin disks apps
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_aux.py
+
+.PHONY: basic check-basic qemu-basic
+basic: build/basic/BASIC.ARM
+build/basic/basic.o: apps/basic/basic.c cpm/terminal_abi.h $(wildcard sdk/include/*.h)
+	mkdir -p build/basic
+	arm-none-eabi-gcc $(SDK_FLAGS) -c $< -o $@
+build/basic/BASIC.ARM: build/sdk/HEAD.O build/sdk/CRT0.O build/basic/basic.o build/sdk/CLIB.A sdk/cpm.ld
+	arm-none-eabi-ld --gc-sections --no-warn-rwx-segments -T sdk/cpm.ld -Map $@.map \
+		$(filter-out sdk/cpm.ld,$^) \
+		`arm-none-eabi-gcc -mcpu=cortex-a53 -marm -mfloat-abi=soft -print-libgcc-file-name` -o $@.elf
+	arm-none-eabi-objcopy -O binary -j .image $@.elf $@
+
+check-basic: basic
+	PATH="$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/basic.py
+qemu-basic: bootdir build/entry.bin disks basic
+	PATH="$(CURDIR)/deps/mtools/bin:$(CURDIR)/deps/cpmtools/bin:$$PATH" $(PY) tools/qemu_basic.py

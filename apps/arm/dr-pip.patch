@@ -21,3 +21,42 @@
 +		if (!allocated || sbrk(allocated) == (BYTE *) -1)
  		{
  			print("Can't allocate memory");
+@@ -2613,4 +2616,11 @@
+ 						/*   match, return invalid  */
+ 						/*   index		    */
++	/* Keep the M3 AXI/AXO devices and accept the CP/M-80 names. */
++	if (utran(combuf.comline[combuf.cbp - 3]) == 'R' &&
++	    utran(combuf.comline[combuf.cbp - 2]) == 'D' &&
++	    utran(combuf.comline[combuf.cbp - 1]) == 'R') return AXIT;
++	if (utran(combuf.comline[combuf.cbp - 3]) == 'P' &&
++	    utran(combuf.comline[combuf.cbp - 2]) == 'U' &&
++	    utran(combuf.comline[combuf.cbp - 1]) == 'N') return AXOT;
+ 	for (i = 0; i < TYPES; i++)		/* For each valid name	    */
+ 	{
+@@ -2917,6 +2927,11 @@
+ 		break;				/* Name is unique: go to it!*/
+ 	
++	  case AXIT:
++		if (!dr_aux_available()) {
++			print("UART READER/PUNCH is disabled");
++			nonfile_error(4);
++		}
++		/* fall through */
+ 	  case CONS:				/* It's valid, but not a    */
+-	  case AXIT:				/*   file		    */
+ 	  case INPT:
+ 		sfile = FALSE;
+@@ -3014,7 +3029,12 @@
+ 	    switch (odest.type)			/* We are now in a position */
+ 	    {					/*   to handle special cases*/
++	      case AXOT:
++		if (!dr_aux_available()) {
++			print("UART READER/PUNCH is disabled");
++			nonfile_error(3);
++		}
++		break;
+ 	      case CONS:
+ 	      case OUTT:
+-	      case AXOT:
+ 		break;				/* These cases not special  */
+ 

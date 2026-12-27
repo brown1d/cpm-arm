@@ -330,3 +330,61 @@ instructions and source notices link to the [operator guide](microemacs.md).
 - `make release`, `make verify`, `make qemu-release` and `make release-source` passed. The staged kit `cpm-arm-local-p10-c9bc40d866f0-b32a51b5bd30` passed text exchange in both directions with Digital Research ED. A second QEMU process read the MicroEMACS file via TYPE after cold boot. cpmtools extracted matching complete records and the A: and B: hashes stayed identical. The kernel build is `p10-c9bc40d866f0`. Logs and image hashes are under `build/release-evidence/`. Standalone editor captures and framebuffer dumps are under `build/microemacs-*`.
 - `make BASE_ONLY=1 release` followed by `make verify` passed with the base B: image. The earlier kit `cpm-arm-local-p10-ee3ba6c2b5e2-2dd6d72be6a5` also verified.
 - Physical Pi 3B/3B+, firmware boot, HDMI and USB, serial-only historical terminals and power-cycle acceptance remain pending. QEMU coverage does not include forced heap exhaustion or power loss during publication.
+
+## UART READER/PUNCH and monitor routing
+
+Added the opt-in `[console]` setting `uart=transfer` in `CPM.INI`, with
+the PL011 assigned to the auxiliary device and USB/HDMI carrying the
+console. `platform/pi3/{main,console,storage}.cpp` route diagnostics
+after the profile has been read. `bios/m3_bios.c` wires BIOS 6/7 and
+BDOS 4/3. `cpm/aux_abi.h` defines raw poll/write operations for an
+application such as Kermit. The Digital Research PIP port accepts
+`RDR:` and `PUN:` as aliases for `AXI:` and `AXO:`, and refuses
+their use in the serial-console profile. Updated the add-on roadmap,
+`docs/utilities.md`, the install guide, and `docs/aux-abi.md`.
+
+`make qemu-aux` drove PIP over emulated USB, exercised both name pairs
+on PL011, confirmed a clean data stream, and extracted matching C:
+records with cpmtools. It also checked that PIP refuses auxiliary I/O
+and leaves the destination disk unchanged in the default profile.
+The UART captures are `build/aux-console-uart.log` and
+`build/aux-transfer-wire.bin`. The host BIOS test checks unbound
+behavior, empty versus byte status, invalid write parameters and
+high-bit byte preservation. Host and QEMU storage, USB keyboard, CCP and
+DR utility regressions also passed.
+
+`docs/feature-plan.md` specifies a common monitor-selected UART or TCP
+route for READER/PUNCH and Kermit. The TCP backend, monitor commands,
+Kermit protocol engine and physical Pi acceptance remain pending.
+
+## ADDON-02C — Native BASIC
+
+Added the BASIC interpreter under `apps/basic/`, including its sample
+program, in-disk guide and Microsoft MIT notice. The 1983 source reference
+in `vendor/gwbasic-1983.tgz` is revision
+`edf82c2ebf6bfe099c2054e0ae125c3efe5769c4` and SHA-256
+`5826552b79ec7da08249af32386f342df850606aa9fd5673e209f2a98a380df7`.
+The C implementation follows the original line lookup, execution loop,
+operator precedence and FOR/GOSUB structure. It builds with GNU Arm GCC
+16.2.0 and links CRT0, CLIB and the required soft-float helpers statically.
+The ELF has an ARM entry of `0x00400118`; the map reports about 29 KiB of
+initialized data and code and 119 KiB of BSS. Expression recursion is
+bounded for the native stack.
+
+Updated B: staging, interactive QEMU, release verification and the staged
+release boot test in the Makefile and `tools/`. `make check-basic` passed
+the archive, licence and exact-record checks. `make qemu-basic` passed
+arithmetic, nested control flow, sequential file I/O, Ctrl-C, listing,
+save/reopen, malformed source with the previous program retained, expression
+depth, write protection, full disk and backup collision. Emulated USB ran
+the bundled program and returned to the CCP. An independent cpmtools
+extraction matched the files after cold boot. Logs are `build/basic-*-uart.log`
+and `build/basic-uart.log`. `make apps-disk APPS_DISK=<earlier staged B image>`
+created a distinct B: image and the earlier kit still passed `make verify`.
+
+`make release`, `make verify`, `make qemu-release` and `make release-source` passed. The base-only kit also passed verification. The local kernel build is `p10-025769930549`. Evidence for the staged
+kit is under `build/release-evidence/cpm-arm-local-p10-025769930549-9b8cea769154`.
+QEMU has no physical firmware boot coverage. The authorized BASIC-80 5.21
+reference, physical Pi console and UART, and physical cold-boot persistence
+remain pending. The [BASIC guide](basic.md) lists the implemented subset
+and format differences.

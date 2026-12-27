@@ -2,6 +2,7 @@
 #include "bios_probe.h"
 #include "../bios/m3_bios.h"
 #include "../bios/console_backend.h"
+#include "../cpm/aux_abi.h"
 #include "../tools/host_disk.h"
 
 #include <assert.h>
@@ -32,6 +33,20 @@ static void output(void *context, unsigned char key)
     *last = key;
 }
 
+static int aux_input(void *context)
+{
+    int *byte = context;
+    int result = *byte;
+    *byte = CPM_AUX_EMPTY;
+    return result;
+}
+
+static int aux_output(void *context, uint8_t byte)
+{
+    *(int *)context = byte;
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -52,6 +67,18 @@ int main(int argc, char **argv)
     bpb[3] = 'Z';
     assert(glue_callbios((cpm_bpb_t *)(bpb + 1)) == 0 && key == 'Z');
     assert(cpm_bios_call(M3_LISTST, 0, 0) == 0);
+    assert(cpm_bios_call(CPM_AUX_IO, CPM_AUX_INFO, 0) == CPM_AUX_UNAVAILABLE);
+    assert(bios_reader() == 0x1a);
+    assert(cpm_bios_call(CPM_AUX_IO, CPM_AUX_POLL, 0) == CPM_AUX_ERROR);
+    int wire = 0x91;
+    cpm_bios_bind_aux(aux_input, aux_output, &wire);
+    assert(cpm_bios_call(CPM_AUX_IO, CPM_AUX_INFO, 0) == CPM_AUX_UART);
+    assert(cpm_bios_call(CPM_AUX_IO, CPM_AUX_POLL, 0) == 0x91);
+    assert(cpm_bios_call(CPM_AUX_IO, CPM_AUX_POLL, 0) == CPM_AUX_EMPTY);
+    assert(cpm_bios_call(CPM_AUX_IO, CPM_AUX_WRITE, 256) == CPM_AUX_ERROR);
+    bios_punch(0x80);
+    assert(bios_reader() == 0x80);
+    assert(key == 'Z');
 
     bios_mrt_t *mrt = (bios_mrt_t *)cpm_bios_call(M3_GETMRT, 0, 0);
     assert(mrt->count == 1 && mrt->regions[0].base == tpa && mrt->regions[0].length == sizeof tpa);

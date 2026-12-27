@@ -81,8 +81,31 @@ A>
 
 `CONT` returns to an unchanged resumable context; `BOOT` abandons that context and returns to the CCP. A successful disk swap requires the latter path initially.
 
+### Auxiliary transport routing
+
+Expose a single auxiliary route shared by CP/M READER/PUNCH and the Kermit
+raw byte interface. The monitor shows the current route and status, and
+can select `OFF`, the dedicated `UART`, or a connected raw TCP stream when a
+network backend is available. Proposed commands are `AUX STATUS`,
+`AUX UART`, `AUX OFF` and `AUX TCP CONNECT <host> <port>`. The PL011 can be
+selected only when reserved for transfers. The TCP stream is independent
+of the HDMI/USB and serial CCP console. It carries the bytes as-is, including
+NUL, Ctrl-Z and bytes with bit 7 set. It does not negotiate Telnet.
+
+Apply route changes at a quiescent CCP boundary or after explicitly
+aborting the transient and retiring its transport. Reject changes while
+a PIP transfer or Kermit session owns the route. A failed TCP connect
+leaves the previous route available. Surface disconnected, would-block,
+timeout and I/O errors through the raw interface. Map end-of-stream to
+the legacy reader's EOF convention while retaining status for diagnostics.
+Require explicit endpoint selection. Establish bounded connect and I/O
+behavior, discard data queued for the retired endpoint, and keep prompts
+and diagnostics on the operator's console. Network and socket implementation
+are follow-on work.
+
 ### Acceptance
 
+- Verify UART, TCP and OFF routing with a TCP peer, including split reads, binary bytes, disconnect, connection refusal, changing routes at an idle CCP, and rejecting changes during an active transfer. Run PIP both ways and a Kermit round trip through the same selected stream. Confirm that AUX traffic never consumes console keystrokes or contains console diagnostics.
 - Host tests cover break configuration, request validation, monitor commands, bounds, safe-point/deferred entry, repeated breaks, unsafe resume rejection and transactional media changes including failed flush/open.
 - QEMU tests trigger the monitor from the CCP, via the CP/M-call executable, while awaiting input, and during a CPU-bound ARM and Thumb transient. Verify restored registers, stack, flags and program output after continue; verify abort/warm boot returns to A> and subsequent commands work. Inject breaks during BDOS and disk activity and prove no reentrant disk operations.
 - Swap an SD-backed B: image for a different fixture through the monitor, return to CCP and show the new directory, then independently verify the old and new image contents with cpmtools. Test missing, invalid and read-only images and refusal to swap A: or continue with stale FCBs.

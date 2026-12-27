@@ -12,6 +12,7 @@ from games import inspect_disk
 from project import IMAGE, digest, require
 from qemu import BOOT_END, CCP_PROMPT, regression
 from qemu_ccp import run_commands
+from qemu_basic import SOURCE as BASIC_SOURCE, cold_basic, release_basic
 from qemu_games import check_installed, verify_saves
 from qemu_microemacs import BP, RELEASE_TEXT, edit_release, send as editor_command
 from qemu_storage import make_card, mtools
@@ -32,6 +33,7 @@ def main(argument):
     digital_research = info.get("utility_set") == DR_UTILITY_SET
     native_toolchain = info.get("native_toolchain")
     microemacs = info.get("microemacs")
+    basic = info.get("basic")
     if digital_research:
         note = note.upper()
 
@@ -61,6 +63,8 @@ def main(argument):
                 send(b"TERM VT102\r", b"VT102 80x25")
             if microemacs:
                 edit_release(proc, selector, transcript)
+            if basic:
+                release_basic(proc, selector, transcript)
             send(b"HELLO DAVID\r", b"Hello, DAVID\r\n")
             send(b"HELLO DAVID\r", b"Hello, DAVID\r\n")
             send(b"THUMB DAVID\r", b"Hello, DAVID\r\n")
@@ -122,6 +126,8 @@ def main(argument):
             require(transcript.count(BOOT_END) == 1, "unexpected reset before cold boot")
 
         def cold(proc, selector, transcript):
+            if basic:
+                cold_basic(proc, selector, transcript)
             if info.get("games"):
                 check_installed(proc, selector, transcript, restoring=True)
             ask(proc, selector, transcript, b"TYPE D:NOTE.TXT\r", note)
@@ -145,6 +151,9 @@ def main(argument):
             if drive in "CD":
                 actual = extract(root, copied, "NOTE.TXT", work / f"{drive}-note")
                 require(actual == record_data(note), f"independent note comparison failed on {drive}")
+                if drive == "C" and basic:
+                    basic_source = extract(root, copied, "SQUARES.BAS", work / "basic-source")
+                    require(basic_source == record_data(BASIC_SOURCE), "BASIC saved records differ")
                 if drive == "C" and microemacs:
                     editor_note = extract(root, copied, "EMTEST.TXT", work / "editor-note")
                     require(editor_note == record_data(RELEASE_TEXT), "MicroEMACS saved records differ")
@@ -164,7 +173,7 @@ def main(argument):
                "qemu": subprocess.check_output(["qemu-system-aarch64", "--version"], text=True).splitlines()[0],
                "utility_set": info.get("utility_set", "phase09"),
                "native_toolchain": native_toolchain,
-               "microemacs": bool(microemacs),
+               "microemacs": bool(microemacs), "basic": bool(basic),
                "kernel_sha256": digest(sd / IMAGE), "initial_image_sha256": before, "final_image_sha256": after,
                "note": note.decode("ascii").strip(), "result": "pass"}
     (evidence / "result.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="ascii")
