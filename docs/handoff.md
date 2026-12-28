@@ -29,6 +29,15 @@ The user first reported a rainbow splash stall and later reported a keyboard lay
 
 Phases 14–18 ship SIZEARM, RELOC, resident DDT execution, CLIB and TinyCC. Run `make qemu-devtools qemu-sdk` for runtime, debugger and cross-toolchain checks. The SDK includes the same `CRT0.O` and `CLIB.A` as the CP/M disk. GCC on macOS and Linux, and GCC in the pinned container, generated identical sample images. The native suite recompiled the runtime C modules and rebuilt the archive with ARARM using the shared low-level helper object. See the [tool guide](development.md) and [SDK reference](../sdk/README.md). Next checks are physical Pi acceptance and a second-generation TinyCC bootstrap. Rebuilding the helper assembly on target is also pending.
 
+The rebuilt `CLIB.A` includes binary64 parsing, the expanded string API,
+stdio error handling, bounded formatting, `cpm_heap_used()` and
+startup checks for the base page and BDOS entry. Disk and console
+calls now check startup readiness, and storage errors retain their
+distinct meanings at the stdio boundary. Use `make qemu-sdk` with
+the shipped archive and a second archive rebuilt on the CCP with
+TinyCC. On Pi, use applications relinked against the rebuilt
+`CLIB.A` and repeat startup and the BASIC and MicroEMACS save checks.
+
 ## Keyboard regression
 
 BUG-01 is closed at the user's request after they reported that the symptom appears resolved with FEAT-01. Run `make test-keyboard qemu-keyboard` for repeat and release coverage. The hardware reproduction procedure remains in the [bug register](bugs.md).
@@ -41,11 +50,25 @@ BUG-04 tracks `IMAGES` and `MEM` falling through to the unknown-command message.
 
 BUG-05 reformats `HELP` and `NET CONFIG` as one command per line, with examples for commands that take arguments. The monitor regression checks that the examples fit a 40-column display. [BUG-05](bugs.md#bug-05--monitor-command-list-is-hard-to-read)
 
-BUG-07 tracks `SAVE "hello"` in MBASIC-80 producing `hello.BAS`.
-Both the CP/M-ARM guest bridge and reference CP/M 2.2 preserved lowercase
-in a direct BDOS probe. Identify the reported BASIC edition and compare
-its save path on both systems before choosing a normalization policy.
-[BUG-07](bugs.md#bug-07--mbasic-80-save-creates-mixed-case-filenames)
+BUG-07 tracks native BASIC failing to open the mixed-case `hello.BAS`
+that MBASIC reopens. QEMU confirmed the mixed-case lookup and missing
+default extension with an ASCII fixture. Next, reproduce with the
+reported MBASIC edition and capture the file in ASCII and tokenized
+formats before changing filename lookup.
+[BUG-07](bugs.md#bug-07--native-basic-cannot-load-a-mixed-case-mbasic-filename)
+
+BUG-08 tracks the reported WordStar right-margin breaks. Use the paced
+`MACHINES.TXT` procedure at 80×24 on the affected Pi, recording the first
+differing HDMI viewport and UART stream. The QEMU viewports matched
+reference CP/M 2.2 in both editing modes. Use Ctrl+E and Ctrl+X for movement since the
+installed WordStar keyboard mapping handles the arrows the same way on
+both systems.
+[BUG-08](bugs.md#bug-08--wordstar-lines-appear-split-at-the-right-margin-while-scrolling)
+
+BUG-09 tracks MicroEMACS reporting a CP/M error when overwriting a file.
+Capture the exact message on the affected disk and check for an existing
+same-stem `.BAK` before choosing the correction.
+[BUG-09](bugs.md#bug-09--microemacs-reports-a-cpm-error-when-overwriting-a-file)
 
 ## Feature track
 

@@ -17,5 +17,11 @@ char *strncat(char *, const char *, size_t);
 char *strchr(const char *, int);
 char *strrchr(const char *, int);
 char *strstr(const char *, const char *);
+char *strdup(const char *);
+size_t strlcpy(char *, const char *, size_t);
+size_t strlcat(char *, const char *, size_t);
+size_t strcspn(const char *, const char *);
+char *strpbrk(const char *, const char *);
+int strcoll(const char *, const char *);
 char *strerror(int);
 #endif

@@ -1,10 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#include <errno.h>
+#include <stdarg.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-extern uint64_t cpm_udivmod(uint64_t, uint64_t, uint64_t *);
+#include "runtime.h"
 struct output {
     FILE *file;
     char *buffer;
@@ -12,29 +15,70 @@ struct output {
     bool failed;
 };
 
-static void emit(struct output *out, int ch)
+static void format_error(struct output *out, int error)
 {
-    if (out->file) {
-        if (!out->failed && fputc(ch, out->file) == EOF) out->failed = true;
-    } else if (out->limit && out->used < out->limit - 1) out->buffer[out->used] = ch;
-    ++out->used;
+    out->failed = true;
+    errno = error;
 }
 
-static unsigned field(const char **p)
+/* text == NULL emits a repeated byte. Count discarded output without looping
+   over it so even large padding is cheap for a truncated buffer. */
+static void emit(struct output *out, const char *text, unsigned char fill, size_t count)
+{
+    if (out->failed || !count) return;
+    if (count > (size_t)INT32_MAX - out->used) {
+        format_error(out, ERANGE);
+        return;
+    }
+    if (out->file) {
+        for (size_t i = 0; i < count; ++i) {
+            if (fputc(text ? (unsigned char)text[i] : fill, out->file) == EOF) {
+                out->failed = true;
+                return;
+            }
+        }
+    } else if (out->limit && out->used < out->limit - 1) {
+        size_t room = out->limit - 1 - out->used;
+        size_t copied = count < room ? count : room;
+        char *destination = out->buffer + out->used;
+        if (text) memcpy(destination, text, copied);
+        else memset(destination, fill, copied);
+    }
+    out->used += count;
+}
+
+static unsigned field(const char **p, struct output *out)
 {
     unsigned n = 0;
     while (**p >= '0' && **p <= '9') {
-        if (n < 4096) n = n * 10 + **p - '0';
+        unsigned digit = **p - '0';
+        if (n > (INT32_MAX - digit) / 10) {
+            format_error(out, ERANGE);
+            break;
+        }
+        n = n * 10 + digit;
         ++*p;
     }
-    return n > 4096 ? 4096 : n;
+    return n;
 }
 
 static int format(struct output *out, const char *fmt, va_list args)
 {
-    while (*fmt) {
-        if (*fmt != '%') { emit(out, (unsigned char)*fmt++); continue; }
+    enum { DEFAULT, SHORT, BYTE, LONG, LONG_LONG, SIZE };
+    if (!fmt) format_error(out, EINVAL);
+    while (!out->failed && *fmt) {
+        if (*fmt != '%') {
+            const char *literal = fmt;
+            while (*fmt && *fmt != '%') ++fmt;
+            emit(out, literal, 0, fmt - literal);
+            continue;
+        }
         ++fmt;
+        if (*fmt == '%') {
+            emit(out, NULL, '%', 1);
+            ++fmt;
+            continue;
+        }
         bool left = false, zero = false, alternate = false, plus = false, space = false;
         for (;;) {
             if (*fmt == '-') left = true;
@@ -46,60 +90,87 @@ static int format(struct output *out, const char *fmt, va_list args)
             ++fmt;
         }
         unsigned width = 0;
-        if (*fmt == '*') {
-            int requested = va_arg(args, int);
-            ++fmt;
-            if (requested < 0) left = true;
-            width = requested < 0 ? -(unsigned)requested : (unsigned)requested;
-            if (width > 4096) width = 4096;
-        } else width = field(&fmt);
+        bool width_arg = *fmt == '*';
+        if (width_arg) ++fmt;
+        else width = field(&fmt, out);
+        if (out->failed) break;
         int precision = -1;
-        if (*fmt == '.') {
+        bool precision_arg = false;
+        bool dot = *fmt == '.';
+        if (dot) {
             ++fmt;
-            if (*fmt == '*') { precision = va_arg(args, int); ++fmt; }
-            else precision = (int)field(&fmt);
-            if (precision > 4096) precision = 4096;
+            precision_arg = *fmt == '*';
+            if (precision_arg) ++fmt;
+            else precision = (int)field(&fmt, out);
         }
-        unsigned longness = 0;
-        while (*fmt == 'l' && longness < 2) { ++longness; ++fmt; }
-        if (*fmt == 'z') { ++fmt; longness = 1; }
-        if (*fmt == 'h') { ++fmt; if (*fmt == 'h') ++fmt; }
+        if (out->failed) break;
+        unsigned length = DEFAULT;
+        if (*fmt == 'l') {
+            length = LONG;
+            if (*++fmt == 'l') { length = LONG_LONG; ++fmt; }
+        } else if (*fmt == 'h') {
+            length = SHORT;
+            if (*++fmt == 'h') { length = BYTE; ++fmt; }
+        } else if (*fmt == 'z') { length = SIZE; ++fmt; }
         char spec = *fmt;
-        if (!spec) { out->failed = true; break; }
+        if (!spec || !strchr("csdiuxXop", spec) ||
+            (length != DEFAULT && (spec == 'c' || spec == 's' || spec == 'p')) ||
+            (spec == 'c' && dot) ||
+            ((spec == 'c' || spec == 's') && (zero || alternate || plus || space))) {
+            format_error(out, EINVAL);
+            break;
+        }
         ++fmt;
+        if (width_arg) {
+            int requested = va_arg(args, int);
+            if (requested == INT32_MIN) {
+                format_error(out, ERANGE);
+                break;
+            }
+            if (requested < 0) left = true;
+            width = requested < 0 ? (unsigned)-requested : (unsigned)requested;
+        }
+        if (precision_arg) precision = va_arg(args, int);
         char number[32], one[1];
         const char *text = number;
-        unsigned len = 0, zeros = 0;
+        size_t len = 0, zeros = 0;
         const char *prefix = "";
-        if (spec == 'c' || spec == '%') {
-            one[0] = spec == 'c' ? va_arg(args, int) : '%';
+        if (spec == 'c') {
+            one[0] = (unsigned char)va_arg(args, int);
             text = one;
             len = 1;
         } else if (spec == 's') {
             text = va_arg(args, const char *);
             if (!text) text = "(null)";
-            while (text[len] && (precision < 0 || len < (unsigned)precision)) ++len;
-        } else if (strchr("diuxXop", spec)) {
+            while ((precision < 0 || len < (unsigned)precision) && text[len]) ++len;
+        } else {
             unsigned radix = spec == 'p' || spec == 'x' || spec == 'X' ? 16 : spec == 'o' ? 8 : 10;
             uint64_t value;
             if (spec == 'd' || spec == 'i') {
                 int64_t v;
-                if (longness == 2) v = va_arg(args, long long);
-                else if (longness == 1) v = va_arg(args, long);
-                else v = va_arg(args, int);
+                if (length == LONG_LONG) v = va_arg(args, long long);
+                else if (length == LONG) v = va_arg(args, long);
+                else if (length == SIZE) v = va_arg(args, ptrdiff_t);
+                else {
+                    int promoted = va_arg(args, int);
+                    v = length == BYTE ? (signed char)promoted :
+                        length == SHORT ? (short)promoted : promoted;
+                }
                 value = v < 0 ? -(uint64_t)v : (uint64_t)v;
                 prefix = v < 0 ? "-" : plus ? "+" : space ? " " : "";
             } else {
                 if (spec == 'p') value = (uintptr_t)va_arg(args, void *);
-                else if (longness == 2) value = va_arg(args, unsigned long long);
-                else if (longness == 1) value = va_arg(args, unsigned long);
+                else if (length == LONG_LONG) value = va_arg(args, unsigned long long);
+                else if (length == LONG) value = va_arg(args, unsigned long);
+                else if (length == SIZE) value = va_arg(args, size_t);
+                else if (length == BYTE) value = (unsigned char)va_arg(args, int);
+                else if (length == SHORT) value = (unsigned short)va_arg(args, int);
                 else value = va_arg(args, unsigned);
                 if (spec == 'p' || (alternate && value && radix == 16)) prefix = spec == 'X' ? "0X" : "0x";
-                if (alternate && value && radix == 8) prefix = "0";
             }
             const char *digits = spec == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
             char *at = number + sizeof number;
-            if (value || precision != 0) {
+            if (value || precision != 0 || spec == 'p') {
                 do {
                     uint64_t remainder;
                     value = cpm_udivmod(value, radix, &remainder);
@@ -109,18 +180,17 @@ static int format(struct output *out, const char *fmt, va_list args)
             text = at;
             len = number + sizeof number - at;
             if (precision > (int)len) zeros = (unsigned)precision - len;
-        } else {
-            out->failed = true;
-            break;
+            if (alternate && radix == 8 && !zeros && (!len || *text != '0')) zeros = 1;
         }
-        unsigned total = (unsigned)strlen(prefix) + zeros + len;
-        unsigned padding = width > total ? width - total : 0;
-        if (!left && zero && precision < 0 && text != one && spec != 's') { zeros += padding; padding = 0; }
-        if (!left) for (unsigned i = 0; i < padding; ++i) emit(out, ' ');
-        while (*prefix) emit(out, *prefix++);
-        while (zeros--) emit(out, '0');
-        for (unsigned i = 0; i < len; ++i) emit(out, (unsigned char)text[i]);
-        if (left) while (padding--) emit(out, ' ');
+        size_t prefix_length = strlen(prefix);
+        size_t total = prefix_length + zeros + len;
+        size_t padding = width > total ? width - total : 0;
+        if (!left && zero && precision < 0 && spec != 'c' && spec != 's') { zeros += padding; padding = 0; }
+        if (!left) emit(out, NULL, ' ', padding);
+        emit(out, prefix, 0, prefix_length);
+        emit(out, NULL, '0', zeros);
+        emit(out, text, 0, len);
+        if (left) emit(out, NULL, ' ', padding);
     }
     if (!out->file && out->limit)
         out->buffer[out->used < out->limit ? out->used : out->limit - 1] = 0;
@@ -129,6 +199,7 @@ static int format(struct output *out, const char *fmt, va_list args)
 
 int vsnprintf(char *buffer, size_t n, const char *fmt, va_list list)
 {
+    if (!buffer && n) { errno = EINVAL; return EOF; }
     struct output out = {.buffer = buffer, .limit = n};
     return format(&out, fmt, list);
 }
@@ -150,7 +221,7 @@ int sprintf(char *buffer, const char *fmt, ...)
 }
 int vfprintf(FILE *file, const char *fmt, va_list list)
 {
-    if (!file) return EOF;
+    if (!file) { errno = EBADF; return EOF; }
     struct output out = {.file = file};
     return format(&out, fmt, list);
 }

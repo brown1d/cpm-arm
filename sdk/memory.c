@@ -4,47 +4,54 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../cpm/arm_abi.h"
+#include "runtime.h"
 
 extern unsigned char __bss_end[];
-enum { STACK_START = 0x013fc000, ALIGN = 8 };
 struct node { size_t size; struct node *next; };
 static struct node *available;
 static uintptr_t end;
-static unsigned peak;
+static size_t live;
 
-unsigned cpm_heap_peak(void) { return peak; }
+static uintptr_t heap_start(void)
+{
+    return ((uintptr_t)__bss_end + CPM_HEAP_ALIGNMENT - 1) & ~(uintptr_t)(CPM_HEAP_ALIGNMENT - 1);
+}
+
+unsigned cpm_heap_peak(void) { return end ? end - heap_start() : 0; }
+unsigned cpm_heap_used(void) { return live; }
 
 void *malloc(size_t size)
 {
     if (!size) size = 1;
-    if (size > STACK_START || size > SIZE_MAX - ALIGN - sizeof(struct node)) {
+    uintptr_t first = heap_start();
+    if (first >= CPM_ARM_STACK_BASE || size > CPM_ARM_STACK_BASE - first) {
         errno = ENOMEM;
         return NULL;
     }
-    size = (size + ALIGN - 1) & ~(ALIGN - 1);
+    size = (size + CPM_HEAP_ALIGNMENT - 1) & ~(size_t)(CPM_HEAP_ALIGNMENT - 1);
     struct node **link = &available;
     while (*link && (*link)->size < size) link = &(*link)->next;
     struct node *block = *link;
     if (block) {
         *link = block->next;
-        if (block->size >= size + sizeof *block + ALIGN) {
+        if (block->size - size >= sizeof *block + CPM_HEAP_ALIGNMENT) {
             struct node *rest = (struct node *)((unsigned char *)(block + 1) + size);
             *rest = (struct node){block->size - size - sizeof *block, *link};
             *link = rest;
             block->size = size;
         }
     } else {
-        uintptr_t first = ((uintptr_t)__bss_end + ALIGN - 1) & ~(ALIGN - 1);
-        if (!end) end = first;
-        if (end >= STACK_START || size + sizeof *block > STACK_START - end) {
+        uintptr_t current = end ? end : first;
+        if (size + sizeof *block > CPM_ARM_STACK_BASE - current) {
             errno = ENOMEM;
             return NULL;
         }
-        block = (struct node *)end;
+        block = (struct node *)current;
         block->size = size;
-        end += size + sizeof *block;
-        peak = end - first;
+        end = current + size + sizeof *block;
     }
+    live += block->size;
     return block + 1;
 }
 
@@ -52,6 +59,7 @@ void free(void *pointer)
 {
     if (!pointer) return;
     struct node *block = (struct node *)pointer - 1;
+    live -= block->size;
     struct node *previous = NULL;
     struct node **link = &available;
     while (*link && (uintptr_t)*link < (uintptr_t)block) {

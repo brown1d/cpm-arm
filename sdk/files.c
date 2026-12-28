@@ -5,15 +5,19 @@
 #include <stdio.h>
 #include <string.h>
 #include "../apps/arm/utility.h"
+#include "disk_geometry.h"
+#include "runtime.h"
 
-enum { SLOT_COUNT = 12, FILE_RANDOM_READ = 33, FILE_RANDOM_WRITE = 34 };
+enum { SLOT_COUNT = CPM_CONSOLE_STREAMS + CPM_FILE_SLOTS, FILE_RANDOM_READ = 33, FILE_RANDOM_WRITE = 34 };
+typedef char record_size_check[
+    (unsigned)RECORD_SIZE == CPM_DISK_RECORD_BYTES && (unsigned)CPM_RECORD_BYTES == CPM_DISK_RECORD_BYTES ? 1 : -1];
 struct cpm_file {
     struct fcb fcb;
     struct file_name target, backup;
     uint32_t length, pos, cached;
     unsigned char bytes[RECORD_SIZE];
-    bool used, writing, binary, console, dirty, valid, eof, error, replacing;
-    int pushed;
+    bool used, writing, binary, console, dirty, valid, eof, replacing;
+    int pushed, error;
 };
 
 static FILE slots[SLOT_COUNT] = {
@@ -27,7 +31,8 @@ static bool name_for(const char *path, struct file_name *f)
 {
     char name[16];
     unsigned i = 0;
-    for (; path[i] && i + 1 < sizeof name; ++i) {
+    if (!path) return false;
+    for (; i + 1 < sizeof name && path[i]; ++i) {
         char c = path[i];
         name[i] = c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c;
     }
@@ -39,9 +44,22 @@ static bool name_for(const char *path, struct file_name *f)
 
 static int failed(FILE *f, int code)
 {
-    if (f) f->error = true;
+    if (f) f->error = code;
     errno = code;
     return EOF;
+}
+
+static int file_errno(enum file_result result)
+{
+    switch (result) {
+    case FILE_OK: return 0;
+    case FILE_UNAVAILABLE: return ENODEV;
+    case FILE_READ_ONLY: return EACCES;
+    case FILE_RESERVED: return EINVAL;
+    case FILE_TEMP_EXISTS: return EEXIST;
+    case FILE_DIRECTORY_FULL: return ENOSPC;
+    }
+    return EIO;
 }
 
 static unsigned random_transfer(FILE *f, unsigned operation, unsigned number)
@@ -74,17 +92,19 @@ static int cache(FILE *f, uint32_t record)
 FILE *fopen(const char *path, const char *mode)
 {
     struct file_name target;
-    if (!path || !mode || (strcmp(mode, "r") && strcmp(mode, "rb") &&
+    if (!cpm_runtime_ready()) { errno = EIO; return NULL; }
+    if (!mode || (strcmp(mode, "r") && strcmp(mode, "rb") &&
                           strcmp(mode, "w") && strcmp(mode, "wb")) || !name_for(path, &target)) {
         errno = EINVAL;
         return NULL;
     }
     FILE *f = NULL;
-    for (unsigned i = 3; i < SLOT_COUNT; ++i)
+    for (unsigned i = CPM_CONSOLE_STREAMS; i < SLOT_COUNT; ++i)
         if (!slots[i].used) { f = &slots[i]; break; }
     if (!f) { errno = EMFILE; return NULL; }
     *f = (FILE){.target = target, .writing = *mode == 'w', .binary = mode[1] == 'b', .pushed = EOF};
-    if (drive_error(&target, f->writing)) { errno = EACCES; return NULL; }
+    int error = file_errno(file_drive_status(&target, f->writing));
+    if (error) { errno = error; return NULL; }
     f->fcb.name = target;
     if (!f->writing) {
         if (file_call(FILE_OPEN, &f->fcb) > 3) { errno = ENOENT; return NULL; }
@@ -101,7 +121,8 @@ FILE *fopen(const char *path, const char *mode)
             memcpy(f->backup.ext, "BAK", 3);
             if (file_exists(&f->backup)) { errno = EEXIST; return NULL; }
         }
-        if (stage_file(&target, &f->fcb)) { errno = ENOSPC; return NULL; }
+        error = file_errno(stage_file_status(&target, &f->fcb));
+        if (error) { errno = error; return NULL; }
     }
     f->used = true;
     return f;
@@ -115,7 +136,7 @@ int fclose(FILE *f)
         if (!f->error) store(f);
         const char *error = finish_file(&f->fcb, &f->target, f->replacing ? &f->backup : NULL,
                                         f->error ? "write failed" : NULL);
-        if (error) status = failed(f, f->error && errno ? errno : EIO);
+        if (error) status = failed(f, f->error ? f->error : EIO);
         else if (f->replacing) {
             struct fcb backup = {.name = f->backup};
             if (file_call(FILE_DELETE, &backup) > 3 || cpm_sync()) status = failed(f, EIO);
@@ -138,17 +159,20 @@ int cpm_discard_output(FILE *f)
 
 void cpm_close_streams(void)
 {
-    for (unsigned i = 3; i < SLOT_COUNT; ++i) if (slots[i].used) fclose(slots + i);
+    for (unsigned i = CPM_CONSOLE_STREAMS; i < SLOT_COUNT; ++i) if (slots[i].used) fclose(slots + i);
 }
 
 int fflush(FILE *f)
 {
-    int result = 0;
+    int error = 0;
     if (!f) {
-        for (unsigned i = 3; i < SLOT_COUNT; ++i)
-            if (slots[i].used && slots[i].writing && store(slots + i)) result = EOF;
-    } else if (f->used && f->writing && !f->console) result = store(f);
-    return result || cpm_sync() ? EOF : 0;
+        for (unsigned i = CPM_CONSOLE_STREAMS; i < SLOT_COUNT; ++i)
+            if (slots[i].used && slots[i].writing && store(slots + i) && !error) error = errno;
+    } else if (!f->used) return failed(NULL, EBADF);
+    else if (f->writing && !f->console && store(f)) error = errno;
+    int synced = cpm_sync();
+    if (error) return failed(NULL, error);
+    return synced;
 }
 
 static int get_byte(FILE *f)
@@ -167,6 +191,7 @@ int fgetc(FILE *f)
         return c;
     }
     if (f->console) {
+        if (!cpm_runtime_ready()) return failed(f, EIO);
         int c = get_key();
         return c == '\r' ? '\n' : c;
     }
@@ -177,8 +202,14 @@ int fgetc(FILE *f)
         return EOF;
     }
     if (!f->binary && c == '\r') {
-        uint32_t position = f->pos;
-        if (get_byte(f) != '\n') f->pos = position;
+        if (f->pos < f->length) {
+            int next = get_byte(f);
+            if (next == EOF) {
+                --f->pos;
+                return EOF;
+            }
+            if (next != '\n') --f->pos;
+        }
         c = '\n';
     }
     return c;
@@ -186,9 +217,14 @@ int fgetc(FILE *f)
 
 static int put_byte(FILE *f, unsigned char c)
 {
-    if (f->console) { put_char(c); return c; }
-    if (f->error || f->pos >= (8u << 20) || cache(f, f->pos / RECORD_SIZE))
-        return failed(f, f->error && errno ? errno : ENOSPC);
+    if (f->console) {
+        if (!cpm_runtime_ready()) return failed(f, EIO);
+        put_char(c);
+        return c;
+    }
+    if (f->error) return failed(NULL, f->error);
+    if (f->pos >= CPM_DISK_IMAGE_BYTES) return failed(f, ENOSPC);
+    if (cache(f, f->pos / RECORD_SIZE)) return EOF;
     f->bytes[f->pos++ % RECORD_SIZE] = c;
     if (f->pos > f->length) f->length = f->pos;
     f->dirty = true;
@@ -227,20 +263,28 @@ char *fgets(char *s, int n, FILE *f)
     int len = 0;
     while (len + 1 < n) {
         int c = fgetc(f);
-        if (c == EOF) break;
+        if (c == EOF) {
+            if (!len || ferror(f)) return NULL;
+            break;
+        }
         s[len++] = c;
         if (c == '\n') break;
     }
     s[len] = 0;
-    return len || n == 1 ? s : NULL;
+    return s;
 }
 
 size_t fread(void *data, size_t size, size_t count, FILE *f)
 {
-    if (!size || count > SIZE_MAX / size) return 0;
+    if (!size || !count) return 0;
+    if (!data || count > SIZE_MAX / size) {
+        errno = data ? ERANGE : EINVAL;
+        return 0;
+    }
     unsigned char *dst = data;
+    size_t total = size * count;
     size_t n = 0;
-    for (; n < size * count; ++n) {
+    for (; n < total; ++n) {
         int c = fgetc(f);
         if (c == EOF) break;
         dst[n] = c;
@@ -250,17 +294,27 @@ size_t fread(void *data, size_t size, size_t count, FILE *f)
 
 size_t fwrite(const void *data, size_t size, size_t count, FILE *f)
 {
-    if (!size || count > SIZE_MAX / size) return 0;
+    if (!size || !count) return 0;
+    if (!data || count > SIZE_MAX / size) {
+        errno = data ? ERANGE : EINVAL;
+        return 0;
+    }
+    if (!f || !f->used || !f->writing) {
+        errno = EBADF;
+        return 0;
+    }
     const unsigned char *src = data;
+    size_t total = size * count;
     size_t n = 0;
-    for (; n < size * count; ++n)
+    for (; n < total; ++n)
         if (fputc(src[n], f) == EOF) break;
     return n / size;
 }
 
 int fseek(FILE *f, long offset, int origin)
 {
-    if (!f || !f->used || f->console || origin < SEEK_SET || origin > SEEK_END)
+    if (!f || !f->used) return failed(NULL, EBADF);
+    if (f->console || origin < SEEK_SET || origin > SEEK_END)
         return failed(NULL, EINVAL);
     int64_t start = origin == SEEK_CUR ? f->pos : origin == SEEK_END ? f->length : 0;
     int64_t position = start + offset;
@@ -271,17 +325,24 @@ int fseek(FILE *f, long offset, int origin)
     return 0;
 }
 
-long ftell(FILE *f) { return f && f->used && !f->console ? (long)f->pos : -1; }
+long ftell(FILE *f)
+{
+    if (!f || !f->used) return failed(NULL, EBADF);
+    if (f->console) return failed(NULL, EINVAL);
+    return f->pos;
+}
 void rewind(FILE *f) { fseek(f, 0, SEEK_SET); clearerr(f); }
 int feof(FILE *f) { return f && f->eof; }
 int ferror(FILE *f) { return f && f->error; }
-void clearerr(FILE *f) { if (f) { f->eof = false; f->error = false; } }
+void clearerr(FILE *f) { if (f) { f->eof = false; f->error = 0; } }
 
 int remove(const char *path)
 {
     struct fcb f;
+    if (!cpm_runtime_ready()) return failed(NULL, EIO);
     if (!name_for(path, &f.name)) return failed(NULL, EINVAL);
-    if (drive_error(&f.name, true)) return failed(NULL, EACCES);
+    int error = file_errno(file_drive_status(&f.name, true));
+    if (error) return failed(NULL, error);
     if (file_call(FILE_DELETE, &f) > 3) return failed(NULL, ENOENT);
     return cpm_sync();
 }
@@ -289,9 +350,11 @@ int remove(const char *path)
 int rename(const char *from, const char *to)
 {
     struct file_name source, target;
+    if (!cpm_runtime_ready()) return failed(NULL, EIO);
     if (!name_for(from, &source) || !name_for(to, &target) || source.drive != target.drive)
         return failed(NULL, EINVAL);
-    if (drive_error(&source, true)) return failed(NULL, EACCES);
+    int error = file_errno(file_drive_status(&source, true));
+    if (error) return failed(NULL, error);
     if (file_exists(&target)) return failed(NULL, EEXIST);
     if (!rename_file(&source, &target)) return failed(NULL, EIO);
     return cpm_sync();
@@ -300,6 +363,7 @@ int rename(const char *from, const char *to)
 /* Private descriptor bridge used by the compile-only upstream compiler. */
 int cpm_open_input(const char *path)
 {
+    if (!path) return failed(NULL, EINVAL);
     size_t n = strlen(path);
     bool source = n >= 2 && path[n - 2] == '.' &&
                   (path[n - 1] == 'C' || path[n - 1] == 'c' ||

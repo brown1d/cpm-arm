@@ -9,6 +9,10 @@ Track observed defects separately from the [feature roadmap](feature-plan.md) an
 | [BUG-03](#bug-03--intermittent-monitor-entry) | The resident monitor appears intermittently | Open | |
 | [BUG-04](#bug-04--images-and-mem-are-reported-as-unknown) | `IMAGES` and `MEM` are reported as unknown monitor commands | Open | |
 | [BUG-05](#bug-05--monitor-command-list-is-hard-to-read) | Monitor help crowds commands onto shared lines | Fix implemented | |
+| [BUG-06](#bug-06--amber-appears-light-blue-on-hdmi) | Amber appears light blue on HDMI | Fix implemented, Pi confirmation pending | |
+| [BUG-07](#bug-07--native-basic-cannot-load-a-mixed-case-mbasic-filename) | Native BASIC cannot load a mixed-case MBASIC filename | Open, lookup failure reproduced in QEMU | |
+| [BUG-08](#bug-08--wordstar-lines-appear-split-at-the-right-margin-while-scrolling) | WordStar lines appear split at the right margin while scrolling | Open, Pi confirmation pending | |
+| [BUG-09](#bug-09--microemacs-reports-a-cpm-error-when-overwriting-a-file) | MicroEMACS reports a CP/M error when overwriting a file | Open | |
 
 ## BUG-01 — Stuck ENTER key repeat
 
@@ -110,18 +114,29 @@ red and blue channels in QEMU with the legacy hint on a blue-first
 framebuffer. Confirm amber on the affected Pi with the new kernel.
 [Framebuffer channel order](terminal.md#framebuffer-channel-order)
 
-## BUG-07 — MBASIC-80 SAVE creates mixed-case filenames
+## BUG-07 — Native BASIC cannot load a mixed-case MBASIC filename
 
 **Status:** Open.
 
-**Reported behavior:** Run Microsoft BASIC-80 as a CP/M-80 `.COM` under
-FEAT-05, enter a new BASIC program, then run `SAVE "hello"`. The resulting
-directory entry is `hello.BAS`. The report did not identify the BASIC
-version, drive, user area or system build.
+**Reported behavior:** MBASIC-80 creates `hello.BAS` after
+`SAVE "hello"` and reopens it with `LOAD "hello"`. Native `BASIC.ARM`
+reports `File not found` for both `LOAD "hello"` and
+`LOAD "hello.BAS"`. The report did not identify the MBASIC version,
+drive, user area or system build.
 
-**Expected behavior:** A save under the name `hello` should create a
-conventional uppercase `HELLO.BAS` that can be accessed from the native
-CCP and reopened from BASIC.
+**Expected behavior:** Native BASIC can load supported ASCII program
+files saved by MBASIC, including existing mixed-case directory names.
+A bare stem follows BASIC's default `.BAS` extension. An unsupported
+program format gets a format error once the file is found.
+
+**QEMU result:** On build `p10-75fea9bd795f`, a scratch C: disk contained
+ASCII programs named `hello.BAS` and `UPPER.BAS`. Native BASIC reported
+`File not found` for `C:hello`, `C:hello.BAS` and `C:UPPER`.
+`LOAD "C:upper.bas"` opened `UPPER.BAS` and `RUN` printed the fixture
+marker. BASIC passes the supplied pathname to CLIB without appending
+`.BAS`. CLIB uppercases the name before building the FCB, so the exact
+mixed-case directory name never reaches BDOS. The ASCII fixture isolates
+filename lookup from tokenized MBASIC program support.
 
 **Reference behavior:** Digital Research documents uppercase FCB names
 and the CCP's conversion of command-line filenames to uppercase. BDOS
@@ -129,20 +144,111 @@ file calls use the FCB supplied by the application. An original COM
 probe passed a lowercase stem to BDOS MAKE and CLOSE. Both CP/M-ARM
 under QEMU and Digital Research CP/M 2.2 under CPMemu stored
 `hello   BAS` in the raw directory. CP/M-ARM's `DIR` displayed that case.
-This isolates the directory behavior from the listing and host import
-tools. The MBASIC-80 edition from the report still needs a reference run
-to determine its filename parsing behavior.
+The MBASIC-80 edition from the report still needs a reference run.
 [Digital Research FCB and CCP conventions](https://deramp.com/downloads/mfe_archive/040-Software/Digital%20Research/CPM2-2/Manuals/CPM%2022%20Manual%20searchable.pdf#page=145)
 
 ### Reproduction and acceptance
 
-1. With the reported MBASIC-80 edition on a writable scratch image, enter
-   `10 PRINT "HELLO"` and `SAVE "hello"`, then quit with `SYSTEM`.
-   Check `DIR` and the raw directory entry. Run the same edition and
-   commands on CP/M 2.2.
-2. Decide where to enforce uppercase based on the reference test. Treat
-   any normalization in the CP/M-ARM BDOS bridge as an explicit filename
-   policy. Preserve FCB attribute bits and define collision handling for
-   existing mixed-case entries before changing shared file operations.
-3. Verify the resulting file is discoverable and can be loaded from BASIC,
-   and that the save preserves existing programs on the same drive.
+1. On a scratch drive, use the reported MBASIC edition to save and
+   reopen a short program. Save a second copy with the edition's ASCII
+   option, typically `SAVE "hello",A`. Confirm the raw directory name
+   and payload format and repeat on CP/M 2.2.
+2. Verify native BASIC can load and run the ASCII file via both the
+   stem and the explicit extension. Exercise an uppercase file, a
+   missing file, drive-qualified names and names that differ only in
+   case. Define the lookup order before changing shared file handling
+   so existing applications keep resolving their files predictably.
+3. With a tokenized MBASIC file, verify BASIC reports the unsupported
+   format after opening the file and preserves the in-memory program.
+
+## BUG-08 — WordStar lines appear split at the right margin while scrolling
+
+**Status:** Open. The reported Pi display symptom still needs confirmation.
+
+**Reported behavior:** While browsing `MACHINES.TXT` up and down in
+WordStar, lines on the CP/M-ARM console appear broken across the end of
+the screen. The report did not identify the Pi build, active terminal
+dimensions, editing mode or affected file lines.
+
+**Expected behavior:** At the same file position and 80×24 geometry,
+scrolling and redrawing should preserve the layout WordStar produces on
+the CP/M 2.2 reference system, including the rightmost columns and any
+continuation markers.
+
+**Reference setup:** WordStar 3.30 displayed `DEC VT-100` on both Digital
+Research CP/M 2.2 under CPMemu in a Debian AArch64 QEMU VM and CP/M-ARM
+`p10-75fea9bd795f` under QEMU raspi3b. Both used the locally installed
+WordStar overlays and the same `B:MACHINES.TXT`. Its SHA-256 is
+`6e93c9635b35bb55ce0a5da88adf97c741e86618cefecd79183e5ac4c747a3a8`.
+CP/M-ARM used VT102 at 80×24, with an additional 80×25 UART replay check.
+
+**Scroll result:** At 80×24, sending one key at a time produced matching
+screen text and cursor positions at all 14 checkpoints in each of
+document and non-document mode, including after scrolling in both
+directions and paging. The CP/M-ARM terminal model also matched the independent ANSI
+model when given the same UART output. Batched input produced different
+positions at some snapshots, so compare positions with paced input.
+Across six QEMU framebuffer captures, occupied cells in columns 77–80
+of the editing area matched the UART model. The captures are local under
+`build-local/wordstar-compare/`.
+
+**Input note:** Both systems handled Ctrl+E and Ctrl+X as vertical
+movement. The VT100 Up and Down sequences inserted their trailing
+characters under this WordStar profile on both systems. Use the
+WordStar controls for the scroll check. The arrow behavior is a
+profile mapping issue.
+
+### Reproduction and acceptance
+
+1. On the Pi, record the board, build ID, keyboard, console and
+   `TERM` settings. Start with `VT102 80x24`. Use a scratch image
+   with the same WordStar files and fixture. At `B>`, run `WS`.
+   Open `MACHINES.TXT` with `D` and repeat with `N`.
+2. Press Ctrl+X individually 28 times, then Ctrl+E 12 times. Exercise
+   Ctrl+Z and Ctrl+W for scrolling and Ctrl+C and Ctrl+R for paging.
+   Capture the first broken viewport on HDMI and the corresponding UART
+   stream. Record the mode, file position and characters around
+   columns 79 and 80. Compare a redraw at that position and repeat at
+   the original geometry if it differs from 80×24.
+3. Replay the same input on CP/M 2.2 and the same UART stream through
+   the CP/M-ARM terminal model and an independent ANSI terminal.
+   Use the first differing viewport to localize the correction to
+   guest output, terminal state or framebuffer drawing. Add a regression
+   for the confirmed mismatch and verify the corrected viewport on Pi
+   HDMI and serial.
+
+## BUG-09 — MicroEMACS reports a CP/M error when overwriting a file
+
+**Reported behavior:** MicroEMACS cannot overwrite an existing file and
+displays a CP/M error. The affected build, filename, drive, save command
+and complete error text are pending.
+
+**Expected behavior:** Saving an edited file on a writable disk replaces
+the file and reports `media synced`. If replacement cannot proceed,
+the editor identifies the failure and retains the unsaved edits and
+any existing files.
+
+**Known matching failure:** MicroEMACS uses CLIB's staged replacement.
+An existing same-stem `.BAK` causes CLIB to return `EEXIST`, which the
+editor displays as `Cannot write C:NOTE.TXT: CP/M I/O error` in the
+backup-collision test. On QEMU build `p10-75fea9bd795f`, ordinary
+replacements passed, including a cold reopen. The collision preserved
+both files. The condition on the reported disk remains to be confirmed.
+With the updated CLIB, the same collision reports `File already
+exists`. Naming the conflicting backup remains part of acceptance.
+
+### Reproduction and acceptance
+
+1. On a scratch copy of the affected disk, record the build, drive,
+   user area, target filename, file attributes and any same-stem
+   `.BAK`. Open the file, edit a line and press Ctrl+X Ctrl+S.
+   Capture the exact error. If the report used Ctrl+X Ctrl+W, repeat
+   that path and record the overwrite confirmation.
+2. Compare a writable target with and without a pre-existing backup.
+   On the ordinary target, save successive edits and cold-reopen the
+   file to verify the latest contents. For a backup collision, verify
+   that the diagnostic names the conflicting file and that both
+   on-disk files and in-memory edits survive.
+
+**Workaround:** Save the edited buffer to an unused 8.3 filename with
+Ctrl+X Ctrl+W. [MicroEMACS save behavior](microemacs.md)

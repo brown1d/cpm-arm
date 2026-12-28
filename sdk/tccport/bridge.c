@@ -2,7 +2,6 @@
 #include <cpm.h>
 #include <errno.h>
 #include <math.h>
-#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,38 +76,5 @@ double ldexp(double number, int exponent)
     return number;
 }
 
-double strtod(const char *text, char **end)
-{
-    const char *start = text;
-    while (*text == ' ' || *text == '\t') ++text;
-    bool neg = *text == '-';
-    if (*text == '+' || *text == '-') ++text;
-    double value = 0;
-    int scale = 0;
-    bool dot = false, have_digit = false;
-    for (;;) {
-        if (!dot && *text == '.') dot = true;
-        else if (*text >= '0' && *text <= '9') {
-            value = value * 10 + (*text - '0');
-            if (dot) --scale;
-            have_digit = true;
-        } else break;
-        ++text;
-    }
-    if (have_digit && (*text == 'e' || *text == 'E')) {
-        char *tail;
-        long exponent = strtol(text + 1, &tail, 10);
-        if (tail != text + 1) {
-            if (exponent > 400) exponent = 400;
-            if (exponent < -400) exponent = -400;
-            scale += (int)exponent;
-            text = tail;
-        }
-    }
-    if (end) *end = (char *)(have_digit ? text : start);
-    while (scale > 0) { value *= 10.; --scale; }
-    while (scale < 0) { value *= .1; ++scale; }
-    return neg ? -value : value;
-}
 float strtof(const char *text, char **end) { return (float)strtod(text, end); }
 long double strtold(const char *text, char **end) { return (long double)strtod(text, end); }

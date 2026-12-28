@@ -686,3 +686,173 @@ both wrote the same raw directory name. CP/M-ARM `DIR` showed the original
 case. Logs are `build/fcb-case-arm.log` and `build/fcb-case-cpm22.log`.
 `git diff --check` passed. The reported MBASIC edition remains to be
 tested. No filename behavior was changed.
+
+### BUG-07 follow-up — Native BASIC lookup
+
+Updated the bug report and handoff after the user confirmed MBASIC
+reopens its file and native BASIC reports `File not found`. Ran the
+local `basic-case.py` probe against a disposable QEMU card with an ASCII
+`hello.BAS` entry and an uppercase control. Native BASIC failed both
+mixed-case load attempts and the uppercase stem without an extension.
+It opened the uppercase file when given a complete name and ran its
+marker program. The transcript is
+`build-local/wordstar-compare/basic-case.uart`. The MBASIC edition and
+the format of the user's saved file remain to be verified.
+
+### BUG-08 — WordStar scroll comparison
+
+Updated this record, `docs/bugs.md` and `docs/handoff.md`. Booted
+Digital Research CP/M 2.2 in CPMemu at
+`13ab76ce9c9d675b71132bd7c0b8ceb479c8efd0` inside a Debian 13
+AArch64 QEMU `virt` VM. Ran the same private WordStar 3.30 files and
+`MACHINES.TXT` on CP/M-ARM QEMU raspi3b with the staged
+`p10-75fea9bd795f-1191a47de95a` kit. The local
+`capture-paced.py vm D` and `capture-paced.py 24 D` runs matched
+screen text and cursor positions at all 14 document-mode checkpoints.
+Repeating the same commands with `N` matched all 14 non-document
+checkpoints as well.
+Replaying the UART streams into the firmware terminal model and pyte
+0.8.2 also matched text and cursor positions. The separate
+`capture-hdmi.py 24 D` run captured QEMU framebuffers at six points
+during scrolling and paging. Occupied cells in the final four columns
+of the editing area agreed with the UART model in all six captures.
+Captures and fixture extracts are under
+`build-local/wordstar-compare/`.
+
+Both systems handled the VT100 arrow sequences identically with this
+WordStar mapping. The open bug is the reported scroll rendering on the
+physical Pi. The affected Pi viewport, build ID and settings are still
+pending. `git diff --check` passed. No application binary, system code
+or physical SD card was changed.
+
+### BUG-09 — MicroEMACS overwrite error
+
+Logged the report in `docs/bugs.md` and added a follow-up in
+`docs/handoff.md`. Ran `tools/qemu_microemacs.py`'s `basic` case
+at VT102 80×24 and `faults` case with `backup` on disposable cards
+under QEMU build `p10-75fea9bd795f`. Normal overwrites and cold reopen
+passed. The backup case displayed `Cannot write C:NOTE.TXT: CP/M I/O
+error`, retained the modified buffer, and preserved the disk image.
+See `build/microemacs-vt102-uart.log` and
+`build/microemacs-backup-uart.log`. Confirm the exact diagnostic
+and backup state on the affected disk. No source code or physical
+SD card was changed. `git diff --check` passed.
+
+### CLIB — fgets end-of-file handling
+
+Updated `sdk/files.c` so a read error returns null and immediate EOF
+leaves the destination unchanged. Documented the existing one-byte
+buffer behavior in `sdk/README.md` and updated the handoff. A temporary
+Clang harness with address and undefined behavior sanitizers passed
+the bounds, newline, binary byte, EOF and injected read-error checks.
+`make qemu-sdk` and `git diff --check` passed. Physical Pi validation
+was not run.
+
+### CLIB — atoi range handling
+
+Updated `sdk/number.c` and documented the behavior in `sdk/README.md`
+and the handoff. `atoi` checks the signed 32-bit range using
+`strtoll` before narrowing. A temporary AArch32 probe linked with
+`arm-none-eabi-gcc`, `ld` and the rebuilt `CLIB.A` ran under QEMU and
+passed all 12 cases, including prefix parsing, both bounds and both
+overflow directions. The transcript is `build/sdk-atoi-uart.log`.
+`make qemu-sdk` and `git diff --check` passed. Physical Pi validation
+was not run.
+
+### CLIB — Numeric, string, stream and heap review
+
+Added `sdk/float.c` with shared binary64 `strtod` and `atof`, wired
+it into the GNU and TinyCC SDK builds, and removed TinyCC's private
+`strtod`. Corrected negative overflow in the unsigned conversions
+and preserved the initial zero when a hexadecimal prefix lacks a
+digit. Tested the existing heapsort across both odd and even lengths.
+
+Extended `sdk/strings.c` and the public headers with bounded copy and
+append functions, string duplication, character-set searches, C
+locale collation, KMP substring search and messages for existing
+CLIB error codes. The staging build continues to identify SDK
+archives by version and content. `CPM_STDLIB_VERSION` identifies
+the API revision.
+
+Updated `sdk/files.c` and `sdk/start.c` to preserve stream write
+errors through cleanup, report invalid transfer sizes before I/O,
+and report media sync errors. Tests cover rejected names, exhausted
+and reused stream slots, record-boundary I/O and EOF. The allocator
+uses the stack boundary shared with the loader and exposes live
+payload capacity alongside its reserved high-water mark.
+
+Added `tests/sdk/clib.c`, expanded `tests/sdk/streams.c`, and
+updated `tools/qemu_sdk.py` to link and exercise both programs
+against the original archive and the one rebuilt on the CCP. A
+host differential check matched the system libc on 20,056
+floating-point conversions and Python's search on 5,000 substring
+cases. `make qemu-sdk qemu-basic qemu-microemacs` passed on
+`p10-e2f5a192dbfd`. The SDK archive was staged as
+`cpm-arm-sdk-v1-59146a92fa33`. `git diff --check` passed.
+Physical Pi validation is pending.
+
+### CLIB — Formatted output
+
+Updated `sdk/format.c` and the public stdio header. Bounded string
+precision now limits reads as well as output. Buffer truncation
+preserves the full return count. Large fields are checked against
+the signed return range and truncated padding is counted without
+printing it. Added diagnostics for invalid arguments, malformed and
+unsupported directives, and count overflow. Stream errors retain
+their original diagnostic. Fixed promoted integer lengths and
+alternate-form octal precision.
+
+Expanded `tests/sdk/clib.c` and `tools/qemu_sdk.py` so the new cases
+run with both the GNU-built archive and the archive rebuilt in CP/M.
+A temporary Clang sanitizer harness passed boundary cases and
+4,704 comparisons with host libc. An ARM GCC negative compile check
+diagnosed a mismatched literal format argument.
+`make qemu-sdk qemu-basic qemu-microemacs qemu-games` passed. Physical Pi
+validation is pending.
+
+### CLIB — Startup and BDOS entry validation
+
+Updated `sdk/start.c` to validate the fixed base-page address and
+check the loaded BDOS entry before calling the runtime services or
+reading the command tail. The address is shared with the native
+image definitions. Added explicit argument-buffer checks, made
+`argv[0]` writable and validated `_bdos` function numbers while
+preserving the 32-bit parameter. The sync wrapper maps the media sync error
+string to the stdio return convention. Exit closes streams, syncs
+and invokes BDOS 0 using the documented CCP return path.
+
+Added `tests/sdk/startup.c` and wired it into the SDK QEMU test to
+exercise startup validation, quoted arguments, the 30-argument
+limit, a successful sync and return to the prompt after a nonzero
+`main` return. A temporary Clang sanitizer harness exercised a
+127-byte tail, attempted buffer overflow, missing BDOS entry,
+failed sync and preservation of the full BDOS parameter.
+`make qemu-sdk qemu-basic qemu-microemacs qemu-games` and
+`git diff --check` passed. Physical Pi validation is pending.
+
+### CLIB — Shared runtime configuration and initialization
+
+Added `sdk/runtime.h` for private runtime declarations, stream
+capacity and heap alignment. SDK file I/O now uses the generated disk
+image bound and checks record-size agreement at compile time. Updated
+the Makefile and SDK staging so the GNU and CCP build paths use the
+same geometry.
+
+Startup publishes BDOS readiness after preparing the command tail.
+Disk and console entry points fail with `EIO` before startup.
+Heap allocation and buffer-only formatting work once CRT0 has
+prepared application memory. Stream storage remains static and each
+formatter call keeps its own output state.
+
+The shared ARM utility code now returns distinct drive and temporary
+file results. The SDK maps those results to `errno` and the existing
+utility commands retain their operator diagnostics. Extended
+`tests/sdk/streams.c` for unavailable and read-only drives, reserved
+names and temporary-file collisions. Added a pre-start probe using
+`tests/sdk/preinit.s` and `tests/sdk/startup.c`. The SDK test rebuilds
+the archive in a different member order and verifies both native
+and host linking. `make test qemu-sdk qemu-basic qemu-microemacs
+qemu-utilities` passed, followed by a `make qemu-sdk` run that verified
+the reordered archive. The SDK's packaged file runtime compiled using
+its staged headers. `git diff --check` passed. Physical Pi validation
+is pending.

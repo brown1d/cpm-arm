@@ -23,6 +23,11 @@ struct fcb {
     uint8_t random[3];
 };
 
+enum file_result {
+    FILE_OK, FILE_UNAVAILABLE, FILE_READ_ONLY, FILE_RESERVED,
+    FILE_TEMP_EXISTS, FILE_DIRECTORY_FULL
+};
+
 const char *utility_start(void *basepage);
 bool parse_name(const char **text, struct file_name *name);
 const char *skip_spaces(const char *text);
@@ -35,6 +40,7 @@ unsigned file_call(unsigned short function, struct fcb *file);
 unsigned transfer(unsigned short function, struct fcb *file, unsigned char record[RECORD_SIZE]);
 bool file_exists(const struct file_name *name);
 unsigned file_records(const struct file_name *name);
+enum file_result file_drive_status(const struct file_name *name, bool writing);
 const char *drive_error(const struct file_name *name, bool writing);
 const char *media_sync(void);
 unsigned bios_call(unsigned short function, uint32_t p1, uint32_t p2);
@@ -43,6 +49,7 @@ bool read_command(char *text, size_t capacity);
 void print_hex(uint32_t value, unsigned digits);
 void dump_line(uint32_t address, const unsigned char *bytes, size_t count);
 bool rename_file(const struct file_name *from, const struct file_name *to);
+enum file_result stage_file_status(const struct file_name *target, struct fcb *stage);
 const char *stage_file(const struct file_name *target, struct fcb *stage);
 const char *write_error(unsigned status);
 const char *finish_file(struct fcb *stage, const struct file_name *target,

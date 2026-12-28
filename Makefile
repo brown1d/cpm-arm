@@ -198,11 +198,13 @@ SDK_FLAGS = -mcpu=cortex-a53 -marm -mfloat-abi=soft -Os -std=c11 -Wall -Wextra -
             -ffreestanding -fno-builtin -fno-common -fno-pic -fno-pie -fno-lto \
             -fno-unwind-tables -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections \
             -nostdinc -Isdk/include
-SDK_OBJECTS = $(addprefix build/sdk/,start.o memory.o strings.o files.o number.o format.o aeabi.o utility.o)
+SDK_OBJECTS = $(addprefix build/sdk/,start.o memory.o strings.o files.o number.o float.o format.o aeabi.o utility.o)
 .PHONY: sdk
 sdk: build/sdk/CLIB.A build/sdk/CRT0.O build/sdk/HEAD.O
 	$(PY) tools/sdk.py
-build/sdk/%.o: sdk/%.c $(wildcard sdk/include/*.h) apps/arm/utility.h
+build/sdk/files.o: build/disks/disk_geometry.h
+build/sdk/files.o: SDK_FLAGS += -Ibuild/disks
+build/sdk/%.o: sdk/%.c sdk/runtime.h $(wildcard sdk/include/*.h) apps/arm/utility.h cpm/arm_abi.h
 	@mkdir -p $(@D)
 	arm-none-eabi-gcc $(SDK_FLAGS) -c $< -o $@
 build/sdk/utility.o: apps/arm/utility.c apps/arm/utility.h cpm/arm_abi.h $(wildcard sdk/include/*.h)

@@ -124,14 +124,23 @@ unsigned bios_call(unsigned short function, uint32_t p1, uint32_t p2)
     return bdos(50, (uintptr_t)&block);
 }
 
-const char *drive_error(const struct file_name *name, bool writing)
+enum file_result file_drive_status(const struct file_name *name, bool writing)
 {
     unsigned drive = name->drive - 1;
+    if (drive >= CPM_ARM_DRIVE_COUNT) return FILE_UNAVAILABLE;
     unsigned status = bios_call(CPM_ARM_BIOS_DRIVE_STATUS, drive, 0);
-    if (status == CPM_ARM_DRIVE_UNAVAILABLE)
-        return "drive unavailable";
+    if (status != CPM_ARM_DRIVE_WRITABLE && status != CPM_ARM_DRIVE_READ_ONLY)
+        return FILE_UNAVAILABLE;
     if (writing && (status == CPM_ARM_DRIVE_READ_ONLY || (bdos(29, 0) & (1u << drive))))
-        return "destination drive is read-only";
+        return FILE_READ_ONLY;
+    return FILE_OK;
+}
+
+const char *drive_error(const struct file_name *name, bool writing)
+{
+    enum file_result status = file_drive_status(name, writing);
+    if (status == FILE_UNAVAILABLE) return "drive unavailable";
+    if (status == FILE_READ_ONLY) return "destination drive is read-only";
     return NULL;
 }
 
@@ -212,16 +221,25 @@ bool rename_file(const struct file_name *from, const struct file_name *to)
     return file_call(FILE_RENAME, &request) <= 3;
 }
 
-const char *stage_file(const struct file_name *target, struct fcb *stage)
+enum file_result stage_file_status(const struct file_name *target, struct fcb *stage)
 {
     *stage = (struct fcb){.name = *target};
     if (target->ext[0] == '$' && target->ext[1] == '$' && target->ext[2] == '$')
-        return "the .$$$ extension is reserved for temporary files";
+        return FILE_RESERVED;
     for (size_t i = 0; i < sizeof stage->name.ext; ++i)
         stage->name.ext[i] = '$';
     if (file_exists(&stage->name))
-        return "temporary file already exists";
-    return file_call(FILE_MAKE, stage) <= 3 ? NULL : "destination directory is full";
+        return FILE_TEMP_EXISTS;
+    return file_call(FILE_MAKE, stage) <= 3 ? FILE_OK : FILE_DIRECTORY_FULL;
+}
+
+const char *stage_file(const struct file_name *target, struct fcb *stage)
+{
+    enum file_result status = stage_file_status(target, stage);
+    if (status == FILE_RESERVED) return "the .$$$ extension is reserved for temporary files";
+    if (status == FILE_TEMP_EXISTS) return "temporary file already exists";
+    if (status == FILE_DIRECTORY_FULL) return "destination directory is full";
+    return NULL;
 }
 
 const char *write_error(unsigned status)

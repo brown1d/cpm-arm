@@ -12,16 +12,19 @@ OBJECTS = Path("build/sdk")
 
 
 RUNTIME_C = {name.upper() + ".C": ROOT / (name + ".c")
-             for name in ("start", "memory", "strings", "files", "number", "format")}
+             for name in ("start", "memory", "strings", "files", "number", "float", "format")}
 RUNTIME_C["UTILITY.C"] = Path("apps/arm/utility.c")
-RUNTIME_HEADERS = {"UTILITY.H": Path("apps/arm/utility.h"), "ARM_ABI.H": Path("cpm/arm_abi.h")}
+RUNTIME_HEADERS = {
+    "UTILITY.H": Path("apps/arm/utility.h"), "ARM_ABI.H": Path("cpm/arm_abi.h"),
+    "RUNTIME.H": ROOT / "runtime.h", "DISKGEOM.H": Path("build/disks/disk_geometry.h"),
+}
 
 
 def native_runtime_sources():
-    # CP/M source files use the same C code and flatten the SDK's two local
-    # relative includes into OS 8.3 names on the include drive.
+    # Normalize build paths and the generated geometry header name for CP/M.
     result = {name: re.sub(rb'(#include ")[.][.]/[^"\n]*/', rb'\1', file.read_bytes())
               for name, file in RUNTIME_C.items()}
+    result["FILES.C"] = result["FILES.C"].replace(b'"disk_geometry.h"', b'"diskgeom.h"')
     result.update({name: file.read_bytes() for name, file in RUNTIME_HEADERS.items()})
     return result
 
@@ -39,6 +42,8 @@ def main():
             copy_file(file, stage / "include" / file.name)
         for file in (*ROOT.glob("*.c"), *ROOT.glob("*.S")):
             copy_file(file, stage / "src" / "sdk" / file.name)
+        copy_file(ROOT / "runtime.h", stage / "src" / "sdk" / "runtime.h")
+        copy_file(RUNTIME_HEADERS["DISKGEOM.H"], stage / "src" / "sdk" / "disk_geometry.h")
         for name in ("utility.c", "utility.h"):
             copy_file(Path("apps/arm") / name, stage / "src" / "apps" / "arm" / name)
         copy_file(Path("cpm/arm_abi.h"), stage / "src" / "cpm/arm_abi.h")

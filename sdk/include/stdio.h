@@ -32,10 +32,16 @@ int ferror(FILE *);
 void clearerr(FILE *);
 int remove(const char *);
 int rename(const char *, const char *);
-int printf(const char *, ...);
-int fprintf(FILE *, const char *, ...);
-int vfprintf(FILE *, const char *, va_list);
-int snprintf(char *, size_t, const char *, ...);
-int vsnprintf(char *, size_t, const char *, va_list);
-int sprintf(char *, const char *, ...);
+#if defined(__GNUC__) && !defined(__TINYC__)
+#define CPM_PRINTF(index, first) __attribute__((format(__printf__, index, first)))
+#else
+#define CPM_PRINTF(index, first)
+#endif
+int printf(const char *, ...) CPM_PRINTF(1, 2);
+int fprintf(FILE *, const char *, ...) CPM_PRINTF(2, 3);
+int vfprintf(FILE *, const char *, va_list) CPM_PRINTF(2, 0);
+int snprintf(char *, size_t, const char *, ...) CPM_PRINTF(3, 4);
+int vsnprintf(char *, size_t, const char *, va_list) CPM_PRINTF(3, 0);
+int sprintf(char *, const char *, ...) CPM_PRINTF(2, 3);
+#undef CPM_PRINTF
 #endif

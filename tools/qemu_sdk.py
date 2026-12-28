@@ -85,15 +85,33 @@ def native_dialogue(proc, selector, uart):
     send("MIXED DAVID", "SDK DAVID 7")
     send("CC -C STREAMS.C", "STREAMS.O saved and synced")
     send("LOARM STREAMS.ARM=CRT0.O,STREAMS.O,CLIB.A", "executable and map synced")
-    send("STREAMS", "SDK record boundaries OK")
+    send("STREAMS", "SDK record boundaries and stdio checks OK")
+    send("CC -C CLIBTEST.C", "CLIBTEST.O saved and synced")
+    send("LOARM CLIBTEST.ARM=CRT0.O,CLIBTEST.O,CLIB.A", "executable and map synced")
+    send("CLIBTEST", "SDK numeric, string, heap and format tests OK")
+    send("CC -C STARTUP.C", "STARTUP.O saved and synced")
+    send("LOARM STARTUP.ARM=CRT0.O,STARTUP.O,CLIB.A", "executable and map synced")
+    send('STARTUP "TWO WORDS" "" END', "SDK startup and quoted arguments OK")
+    send("STARTUP LIMIT" + " A" * 32, "SDK argument limit OK")
+    send("ASARM PREINIT.S", "object saved and synced")
+    send("LOARM PREINIT.ARM=PREINIT.O,STARTUP.O,CLIB.A", "executable and map synced")
+    send("PREINIT PREINIT", "SDK pre-start I/O checks OK")
     names = []
     for source in RUNTIME_C:
         target = "C:" + source[:-2] + ".O"
         send(f"CC -C {source} -O {target}", f"{target} saved and synced")
         names.append(target)
-    send("ARARM R C:REBUILD.A " + " ".join([*names, "AEABI.O"]), "archive synced")
+    send("ARARM R C:REBUILD.A " + " ".join(["AEABI.O", *reversed(names)]), "archive synced")
     send("LOARM REBUILD.ARM=NCRT0.O,SAMPLE.O,HELPER.O,C:REBUILD.A", "executable and map synced")
     send("REBUILD DAVID", "SDK DAVID 7")
+    send("LOARM CLIBTEST.ARM=NCRT0.O,CLIBTEST.O,C:REBUILD.A", "executable and map synced")
+    send("CLIBTEST", "SDK numeric, string, heap and format tests OK")
+    send("LOARM STREAMS.ARM=NCRT0.O,STREAMS.O,C:REBUILD.A", "executable and map synced")
+    send("STREAMS", "SDK record boundaries and stdio checks OK")
+    send("LOARM STARTUP.ARM=NCRT0.O,STARTUP.O,C:REBUILD.A", "executable and map synced")
+    send('STARTUP "TWO WORDS" "" END', "SDK startup and quoted arguments OK")
+    send("LOARM PREINIT.ARM=PREINIT.O,STARTUP.O,C:REBUILD.A", "executable and map synced")
+    send("PREINIT PREINIT", "SDK pre-start I/O checks OK")
     send("SYNC", "media synced")
 
 
@@ -129,6 +147,10 @@ def main():
                       "HUGE.C": b"unsigned char huge[20000000] = { 1 };\n",
                       "MISS.C": b'#include "ABSENT.H"\n',
                       "STREAMS.C": Path("tests/sdk/streams.c").read_bytes(),
+                      "CLIBTEST.C": Path("tests/sdk/clib.c").read_bytes(),
+                      "STARTUP.C": Path("tests/sdk/startup.c").read_bytes(),
+                      "PREINIT.S": Path("tests/sdk/preinit.s").read_bytes(),
+                      "STAGED.$$$": b"keep\r\n",
                       "NATIVE.S": b".global native_marker\n.text\nnative_marker: bx lr\n"})
         for name in ("LINSDK", "CTNSDK"):
             candidate = Path("build") / name.lower() / "SAMPLE.ARM"
