@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
@@ -177,18 +178,24 @@ void *memchr(const void *p, int byte, size_t n)
 
 char *strerror(int error)
 {
+    static char unknown[32];
     switch (error) {
-    case 0: return "No error";
-    case ENOENT: return "File not found";
+    case 0: return "Success";
+    case ENOENT: return "No such file or directory";
+    case EIO: return "Input/output error";
     case EBADF: return "Bad file descriptor";
-    case ENOMEM: return "Out of memory";
-    case EACCES: return "Disk or file is read-only";
-    case EEXIST: return "File already exists";
-    case ENODEV: return "Drive unavailable";
+    case ENOMEM: return "Cannot allocate memory";
+    case EACCES: return "Permission denied";
+    case EEXIST: return "File exists";
+    case ENODEV: return "No such device";
     case EMFILE: return "Too many open files";
-    case ENOSPC: return "Disk or directory is full";
+    case ENOSPC: return "No space left on device";
+    case EROFS: return "Read-only file system";
     case EINVAL: return "Invalid argument";
-    case ERANGE: return "Result out of range";
-    default: return "CP/M I/O error";
+    case ERANGE: return "Numerical result out of range";
+    case EOVERFLOW: return "Value too large for defined data type";
+    default:
+        snprintf(unknown, sizeof unknown, "Unknown error %d", error);
+        return unknown;
     }
 }

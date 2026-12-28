@@ -54,7 +54,7 @@ static int file_errno(enum file_result result)
     switch (result) {
     case FILE_OK: return 0;
     case FILE_UNAVAILABLE: return ENODEV;
-    case FILE_READ_ONLY: return EACCES;
+    case FILE_READ_ONLY: return EROFS;
     case FILE_RESERVED: return EINVAL;
     case FILE_TEMP_EXISTS: return EEXIST;
     case FILE_DIRECTORY_FULL: return ENOSPC;
@@ -234,8 +234,9 @@ static int put_byte(FILE *f, unsigned char c)
 int fputc(int c, FILE *f)
 {
     if (!f || !f->used || !f->writing) return failed(NULL, EBADF);
-    if (!f->binary && c == '\n' && put_byte(f, '\r') == EOF) return EOF;
-    return put_byte(f, (unsigned char)c);
+    unsigned char byte = (unsigned char)c;
+    if (!f->binary && byte == '\n' && put_byte(f, '\r') == EOF) return EOF;
+    return put_byte(f, byte);
 }
 
 int ungetc(int c, FILE *f)

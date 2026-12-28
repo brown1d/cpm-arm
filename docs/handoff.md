@@ -35,8 +35,11 @@ startup checks for the base page and BDOS entry. Disk and console
 calls now check startup readiness, and storage errors retain their
 distinct meanings at the stdio boundary. Use `make qemu-sdk` with
 the shipped archive and a second archive rebuilt on the CCP with
-TinyCC. On Pi, use applications relinked against the rebuilt
-`CLIB.A` and repeat startup and the BASIC and MicroEMACS save checks.
+TinyCC. The SDK has C locale interfaces, standard error diagnostics,
+floating formatted output and console, file and string scanning.
+The parity probe can use a glibc transcript for comparison. On Pi,
+use applications relinked against the rebuilt `CLIB.A` and repeat the
+console scan, startup, BASIC and MicroEMACS save checks.
 
 ## Keyboard regression
 

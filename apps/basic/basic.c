@@ -46,7 +46,14 @@ static int data_active, stopped, exiting, after_cr, pending = -1;
 static void fail(const char *message) { if (!error) error = message; }
 static void file_failure(void)
 {
-    fail(errno == EEXIST ? "Backup already exists" : strerror(errno));
+    switch (errno) {
+    case ENOENT: fail("File not found"); break;
+    case EACCES:
+    case EROFS: fail("Disk or file is read-only"); break;
+    case EEXIST: fail("Backup already exists"); break;
+    case ENOSPC: fail("Disk or directory is full"); break;
+    default: fail(strerror(errno)); break;
+    }
 }
 static int digit(int c) { return c >= '0' && c <= '9'; }
 static int upper(int c) { return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c; }

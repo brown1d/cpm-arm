@@ -61,7 +61,7 @@ static int storage_errors(void)
     errno = 0;
     if (fopen("E:MISSING.TXT", "r") || errno != ENODEV) return 0;
     errno = 0;
-    if (fopen("D:BLOCKED.TXT", "w") || errno != EACCES) return 0;
+    if (fopen("D:BLOCKED.TXT", "w") || errno != EROFS) return 0;
     errno = 0;
     if (fopen("C:RESERVE.$$$", "w") || errno != EINVAL) return 0;
     errno = 0;

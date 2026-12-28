@@ -41,7 +41,7 @@ TERMINAL_APPS = ("TERM.ARM", "TERMTEST.ARM")
 SDK_FILES = {"CLIB.A": "build/sdk/CLIB.A", "CRT0.O": "build/sdk/CRT0.O",
              "CRT0.S": "sdk/CRT0.S", "SAMPLE.C": "sdk/sample.c",
              "HELPER.C": "sdk/HELPER.C", "DEMO.H": "sdk/DEMO.H", "STRINGS.C": "sdk/strings.c"}
-SDK_HEADERS = ("cpm", "errno", "stdarg", "stdbool", "stddef", "stdint", "stdio", "stdlib", "string")
+SDK_HEADERS = ("cpm", "ctype", "errno", "locale", "stdarg", "stdbool", "stddef", "stdint", "stdio", "stdlib", "string")
 SDK_FILES.update({f"{name.upper()}.H": f"sdk/include/{name}.h" for name in SDK_HEADERS})
 NATIVE_SOURCES = {"DEVHELLO.S": "hello.s", "PRINT.S": "print.s", "MORE.S": "more.s"}
 FORMAT = "cpm-arm"

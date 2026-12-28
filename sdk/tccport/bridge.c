@@ -75,6 +75,3 @@ double ldexp(double number, int exponent)
     while (exponent < 0) { number *= .5; ++exponent; }
     return number;
 }
-
-float strtof(const char *text, char **end) { return (float)strtod(text, end); }
-long double strtold(const char *text, char **end) { return (long double)strtod(text, end); }

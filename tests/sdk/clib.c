@@ -193,11 +193,11 @@ static int formatting(void)
         snprintf(buffer, 4, "%*d", -9000, 1) != 9000 || strcmp(buffer, "1  ")) return 0;
     if (snprintf(NULL, 0, "%*d", INT32_MAX, 1) != INT32_MAX) return 0;
     errno = 0;
-    if (snprintf(buffer, 4, "%2147483648d", 0) >= 0 || errno != ERANGE) return 0;
+    if (snprintf(buffer, 4, "%2147483648d", 0) >= 0 || errno != EOVERFLOW) return 0;
     errno = 0;
-    if (snprintf(buffer, 4, "x%*d", INT32_MAX, 1) >= 0 || errno != ERANGE) return 0;
+    if (snprintf(buffer, 4, "x%*d", INT32_MAX, 1) >= 0 || errno != EOVERFLOW) return 0;
     errno = 0;
-    if (snprintf(buffer, 4, "%*d", INT32_MIN, 1) >= 0 || errno != ERANGE) return 0;
+    if (snprintf(buffer, 4, "%*d", INT32_MIN, 1) >= 0 || errno != EOVERFLOW) return 0;
 
     char longer[96];
     if (snprintf(longer, sizeof longer, "%hhd %hhu %hd %hu %zu %zd",

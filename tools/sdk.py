@@ -12,7 +12,8 @@ OBJECTS = Path("build/sdk")
 
 
 RUNTIME_C = {name.upper() + ".C": ROOT / (name + ".c")
-             for name in ("start", "memory", "strings", "files", "number", "float", "format")}
+             for name in ("start", "memory", "strings", "files", "number", "float",
+                          "format", "fmtfloat", "scan", "locale")}
 RUNTIME_C["UTILITY.C"] = Path("apps/arm/utility.c")
 RUNTIME_HEADERS = {
     "UTILITY.H": Path("apps/arm/utility.h"), "ARM_ABI.H": Path("cpm/arm_abi.h"),

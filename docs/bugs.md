@@ -234,8 +234,8 @@ editor displays as `Cannot write C:NOTE.TXT: CP/M I/O error` in the
 backup-collision test. On QEMU build `p10-75fea9bd795f`, ordinary
 replacements passed, including a cold reopen. The collision preserved
 both files. The condition on the reported disk remains to be confirmed.
-With the updated CLIB, the same collision reports `File already
-exists`. Naming the conflicting backup remains part of acceptance.
+With the updated CLIB, the same collision reports `File exists`.
+Naming the conflicting backup remains part of acceptance.
 
 ### Reproduction and acceptance
 

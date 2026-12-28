@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Exercise the shared GNU/native SDK and the native compile/link/run pipeline."""
+import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import tempfile
 
@@ -59,7 +61,35 @@ def elf_exact(path):
     return path
 
 
-def native_dialogue(proc, selector, uart):
+def parity_reference(work):
+    binary = work / "host-parity"
+    compiler = shlex.split(os.environ.get("HOSTCC", "cc"))
+    run(*compiler, "-std=c11", "-fno-builtin", "-Wall", "-Wextra", "-Werror",
+        "tests/sdk/parity.c", "-o", binary)
+    host = run(binary, cwd=work, stderr=subprocess.STDOUT, timeout=30)
+    Path("build/sdk-host-parity.log").write_bytes(host)
+    references = [host]
+    reference = os.environ.get("CPM_GLIBC_REFERENCE")
+    if reference:
+        glibc = Path(reference).read_bytes()
+        if b"REFERENCE glibc" not in glibc.splitlines() or b"PARITY OK" not in glibc.splitlines():
+            raise ValueError("Expected a complete glibc transcript from tests/sdk/parity.c")
+        references.append(glibc)
+    return references
+
+
+def check_parity(output, references):
+    for reference in references:
+        prefixes = (b"PARITY ",)
+        if b"REFERENCE glibc" in reference.splitlines():
+            prefixes += (b"ERRTEXT ",)
+        expected = [line for line in reference.splitlines() if line.startswith(prefixes)]
+        actual = [line for line in output.splitlines() if line.startswith(prefixes)]
+        if actual != expected:
+            raise ValueError(f"CLIB parity mismatch: expected {expected!r}; got {actual!r}")
+
+
+def native_dialogue(proc, selector, uart, references):
     def send(command, expected):
         return ask(proc, selector, uart, command.encode() + b"\r", expected.encode(), timeout=70)
 
@@ -73,7 +103,7 @@ def native_dialogue(proc, selector, uart):
     send("CC -C MISS.C -O SAMPLE.O", "not found")
     send("CC -C HUGE.C -O SAMPLE.O", "memory full")
     send("CC -C SAMPLE.C -O", "Use CC")
-    send("CC -C SAMPLE.C -O D:SAMPLE.O", "read-only")
+    send("CC -C SAMPLE.C -O D:SAMPLE.O", "Read-only file system")
     send("ASARM CRT0.S NCRT0.O", "object saved and synced")
     send("ASARM NATIVE.S", "object saved and synced")
     send("CC -C STRINGS.C C", "Use CC")
@@ -96,12 +126,19 @@ def native_dialogue(proc, selector, uart):
     send("ASARM PREINIT.S", "object saved and synced")
     send("LOARM PREINIT.ARM=PREINIT.O,STARTUP.O,CLIB.A", "executable and map synced")
     send("PREINIT PREINIT", "SDK pre-start I/O checks OK")
+    send("CC -C PARITY.C", "PARITY.O saved and synced")
+    send("LOARM PARITY.ARM=CRT0.O,PARITY.O,CLIB.A", "executable and map synced")
+    check_parity(send("PARITY", "PARITY OK"), references)
+    ask(proc, selector, uart, b"PARITY SCANSTD\r-3.5 4.25 DONE",
+        b"Console read -3.5 4.25 DONE", timeout=20)
     names = []
     for source in RUNTIME_C:
         target = "C:" + source[:-2] + ".O"
         send(f"CC -C {source} -O {target}", f"{target} saved and synced")
         names.append(target)
-    send("ARARM R C:REBUILD.A " + " ".join(["AEABI.O", *reversed(names)]), "archive synced")
+    members = ["AEABI.O", *reversed(names)]
+    for start in range(0, len(members), 6):
+        send("ARARM R C:REBUILD.A " + " ".join(members[start:start + 6]), "archive synced")
     send("LOARM REBUILD.ARM=NCRT0.O,SAMPLE.O,HELPER.O,C:REBUILD.A", "executable and map synced")
     send("REBUILD DAVID", "SDK DAVID 7")
     send("LOARM CLIBTEST.ARM=NCRT0.O,CLIBTEST.O,C:REBUILD.A", "executable and map synced")
@@ -112,6 +149,8 @@ def native_dialogue(proc, selector, uart):
     send('STARTUP "TWO WORDS" "" END', "SDK startup and quoted arguments OK")
     send("LOARM PREINIT.ARM=PREINIT.O,STARTUP.O,C:REBUILD.A", "executable and map synced")
     send("PREINIT PREINIT", "SDK pre-start I/O checks OK")
+    send("LOARM PARITY.ARM=NCRT0.O,PARITY.O,C:REBUILD.A", "executable and map synced")
+    check_parity(send("PARITY", "PARITY OK"), references)
     send("SYNC", "media synced")
 
 
@@ -130,6 +169,7 @@ def check_archive(path, exact_objects):
 def main():
     with tempfile.TemporaryDirectory(dir="build") as temp:
         work = Path(temp).resolve()
+        references = parity_reference(work)
         files = {f"{name}.ARM": Path(f"build/apps/{name}.ARM").read_bytes() for name in APPS}
         files.update(native_runtime_sources())
         files["AEABI.O"] = (SDK / "aeabi.o").read_bytes()
@@ -150,6 +190,7 @@ def main():
                       "CLIBTEST.C": Path("tests/sdk/clib.c").read_bytes(),
                       "STARTUP.C": Path("tests/sdk/startup.c").read_bytes(),
                       "PREINIT.S": Path("tests/sdk/preinit.s").read_bytes(),
+                      "PARITY.C": Path("tests/sdk/parity.c").read_bytes(),
                       "STAGED.$$$": b"keep\r\n",
                       "NATIVE.S": b".global native_marker\n.text\nnative_marker: bx lr\n"})
         for name in ("LINSDK", "CTNSDK"):
@@ -158,7 +199,7 @@ def main():
                 files[f"{name}.ARM"] = candidate.read_bytes()
         native = work / "native"
         def exercise(proc, selector, uart):
-            native_dialogue(proc, selector, uart)
+            native_dialogue(proc, selector, uart, references)
             for name in ("LINSDK", "CTNSDK"):
                 if f"{name}.ARM" in files:
                     ask(proc, selector, uart, f"{name} DAVID\r".encode(), b"SDK DAVID 7", timeout=70)
@@ -205,7 +246,7 @@ def main():
         full = {"KEEP.O": b"prior bytes",
                 "FILL.BIN": bytes((BLOCKS - DIRECTORY_BLOCKS - 1) * BLOCK_BYTES)}
         def errors(proc, selector, uart):
-            ask(proc, selector, uart, b"CC -C SAMPLE.C -O D:KEEP.O\r", b"Disk or directory is full", timeout=70)
+            ask(proc, selector, uart, b"CC -C SAMPLE.C -O D:KEEP.O\r", b"No space left on device", timeout=70)
         regular(work / "full", files, errors, "full", extra=full)
         assert extract(work / "full", "D", "KEEP.O").read_bytes() == record_data(full["KEEP.O"])
     print("PASS native TinyCC, shared CLIB, GNU/native linking and staged file errors")

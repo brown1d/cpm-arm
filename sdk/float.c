@@ -88,10 +88,19 @@ static double binary64(uint64_t bits)
     return result.value;
 }
 
-static uint64_t outside_range(bool overflow)
+struct ieee_format { unsigned fraction_bits, bias; };
+static const struct ieee_format binary32_format = {23, 127};
+static const struct ieee_format binary64_format = {52, 1023};
+
+static uint64_t infinity(const struct ieee_format *format)
+{
+    return (uint64_t)(2 * format->bias + 1) << format->fraction_bits;
+}
+
+static uint64_t outside_range(bool overflow, const struct ieee_format *format)
 {
     errno = ERANGE;
-    return overflow ? ((uint64_t)0x7ff << 52) : 0;
+    return overflow ? infinity(format) : 0;
 }
 
 /* Convert numerator / denominator * 2^scale, rounding to nearest, ties even.
@@ -99,7 +108,7 @@ static uint64_t outside_range(bool overflow)
    in LIMBS words. Every binary64 rounding midpoint has fewer than 800
    significant decimal digits, so a discarded tail only needs a sticky bit. */
 static uint64_t rounded(struct big *numerator, struct big *denominator,
-                        int64_t scale, bool sticky)
+                        int64_t scale, bool sticky, const struct ieee_format *format)
 {
     int order = bits(numerator) - bits(denominator);
     struct big shifted;
@@ -114,9 +123,11 @@ static uint64_t rounded(struct big *numerator, struct big *denominator,
     }
 
     int64_t exponent = scale + order;
-    if (exponent > 1023 || exponent < -1075) return outside_range(exponent > 1023);
-    int field = exponent >= -1022 ? (int)exponent + 1023 : 1;
-    int shift = (int)(scale + 1075 - field);
+    int bias = format->bias, fraction_bits = format->fraction_bits;
+    if (exponent > bias || exponent < -bias - fraction_bits)
+        return outside_range(exponent > bias, format);
+    int field = exponent >= 1 - bias ? (int)exponent + bias : 1;
+    int shift = (int)(scale + bias + fraction_bits - field);
     if (shift >= 0) shift_left(numerator, shift);
     else shift_left(denominator, -shift);
 
@@ -139,9 +150,9 @@ static uint64_t rounded(struct big *numerator, struct big *denominator,
     if (halfway > 0 || (halfway == 0 && (sticky || (fraction & 1)))) ++fraction;
 
     // The implicit leading bit supplies the lowest bit of the exponent.
-    uint64_t result = ((uint64_t)(field - 1) << 52) + fraction;
-    if (result == ((uint64_t)0x7ff << 52) ||
-        (result < ((uint64_t)1 << 52) && inexact)) errno = ERANGE;
+    uint64_t result = ((uint64_t)(field - 1) << fraction_bits) + fraction;
+    if (result == infinity(format) ||
+        (result < ((uint64_t)1 << fraction_bits) && inexact)) errno = ERANGE;
     return result;
 }
 
@@ -188,21 +199,22 @@ static int64_t read_exponent(const char **text)
     return negative ? -value : value;
 }
 
-double strtod(const char *text, char **end)
+static uint64_t parse_float(const char *text, char **end, const struct ieee_format *format)
 {
     const char *start = text;
     while (*text == ' ' || (*text >= '\t' && *text <= '\r')) ++text;
-    uint64_t sign = *text == '-' ? (uint64_t)1 << 63 : 0;
+    unsigned sign_bit = format->fraction_bits + (format->bias == 127 ? 8 : 11);
+    uint64_t sign = *text == '-' ? (uint64_t)1 << sign_bit : 0;
     if (*text == '+' || *text == '-') ++text;
     if (matches(text, "inf")) {
         text += 3;
         if (matches(text, "inity")) text += 5;
         if (end) *end = (char *)text;
-        return binary64(sign | ((uint64_t)0x7ff << 52));
+        return sign | infinity(format);
     }
     if (matches(text, "nan")) {
         if (end) *end = (char *)nan_end(text + 3);
-        return binary64(sign | ((uint64_t)0xfff << 51));
+        return sign | infinity(format) | ((uint64_t)1 << (format->fraction_bits - 1));
     }
 
     bool hex = text[0] == '0' && (text[1] == 'x' || text[1] == 'X') &&
@@ -235,21 +247,38 @@ double strtod(const char *text, char **end)
     }
     if (!have_digit) {
         if (end) *end = (char *)start;
-        return binary64(0);
+        return 0;
     }
     if (hex) scale *= 4;
     if ((*text | 32) == (hex ? 'p' : 'e')) scale += read_exponent(&text);
     if (end) *end = (char *)text;
-    if (!stored) return binary64(sign);
+    if (!stored) return sign;
 
     if (!hex) {
         int64_t decimal_order = scale + stored - 1;
         if (decimal_order > 308 || decimal_order < -324)
-            return binary64(sign | outside_range(decimal_order > 308));
+            return sign | outside_range(decimal_order > 308, format);
         for (int64_t i = 0; i < scale; ++i) multiply_add(&numerator, 5, 0);
         for (int64_t i = 0; i > scale; --i) multiply_add(&denominator, 5, 0);
     }
-    return binary64(sign | rounded(&numerator, &denominator, scale, sticky));
+    return sign | rounded(&numerator, &denominator, scale, sticky, format);
+}
+
+float strtof(const char *text, char **end)
+{
+    union { uint32_t bits; float value; } result;
+    result.bits = (uint32_t)parse_float(text, end, &binary32_format);
+    return result.value;
+}
+
+double strtod(const char *text, char **end)
+{
+    return binary64(parse_float(text, end, &binary64_format));
+}
+
+long double strtold(const char *text, char **end)
+{
+    return strtod(text, end);
 }
 
 double atof(const char *text)

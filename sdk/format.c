@@ -23,11 +23,11 @@ static void format_error(struct output *out, int error)
 
 /* text == NULL emits a repeated byte. Count discarded output without looping
    over it so even large padding is cheap for a truncated buffer. */
-static void emit(struct output *out, const char *text, unsigned char fill, size_t count)
+void cpm_emit(struct output *out, const char *text, unsigned char fill, size_t count)
 {
     if (out->failed || !count) return;
     if (count > (size_t)INT32_MAX - out->used) {
-        format_error(out, ERANGE);
+        format_error(out, EOVERFLOW);
         return;
     }
     if (out->file) {
@@ -53,7 +53,7 @@ static unsigned field(const char **p, struct output *out)
     while (**p >= '0' && **p <= '9') {
         unsigned digit = **p - '0';
         if (n > (INT32_MAX - digit) / 10) {
-            format_error(out, ERANGE);
+            format_error(out, EOVERFLOW);
             break;
         }
         n = n * 10 + digit;
@@ -64,18 +64,18 @@ static unsigned field(const char **p, struct output *out)
 
 static int format(struct output *out, const char *fmt, va_list args)
 {
-    enum { DEFAULT, SHORT, BYTE, LONG, LONG_LONG, SIZE };
+    enum { DEFAULT, SHORT, BYTE, LONG, LONG_LONG, SIZE, LONG_DOUBLE };
     if (!fmt) format_error(out, EINVAL);
     while (!out->failed && *fmt) {
         if (*fmt != '%') {
             const char *literal = fmt;
             while (*fmt && *fmt != '%') ++fmt;
-            emit(out, literal, 0, fmt - literal);
+            cpm_emit(out, literal, 0, fmt - literal);
             continue;
         }
         ++fmt;
         if (*fmt == '%') {
-            emit(out, NULL, '%', 1);
+            cpm_emit(out, NULL, '%', 1);
             ++fmt;
             continue;
         }
@@ -112,8 +112,12 @@ static int format(struct output *out, const char *fmt, va_list args)
             length = SHORT;
             if (*++fmt == 'h') { length = BYTE; ++fmt; }
         } else if (*fmt == 'z') { length = SIZE; ++fmt; }
+        else if (*fmt == 'L') { length = LONG_DOUBLE; ++fmt; }
         char spec = *fmt;
-        if (!spec || !strchr("csdiuxXop", spec) ||
+        bool floating = spec && strchr("fFeEgGaA", spec);
+        if (!spec || (!floating && !strchr("csdiuxXop", spec)) ||
+            (floating && length != DEFAULT && length != LONG && length != LONG_DOUBLE) ||
+            (!floating && length == LONG_DOUBLE) ||
             (length != DEFAULT && (spec == 'c' || spec == 's' || spec == 'p')) ||
             (spec == 'c' && dot) ||
             ((spec == 'c' || spec == 's') && (zero || alternate || plus || space))) {
@@ -124,13 +128,21 @@ static int format(struct output *out, const char *fmt, va_list args)
         if (width_arg) {
             int requested = va_arg(args, int);
             if (requested == INT32_MIN) {
-                format_error(out, ERANGE);
+                format_error(out, EOVERFLOW);
                 break;
             }
             if (requested < 0) left = true;
             width = requested < 0 ? (unsigned)-requested : (unsigned)requested;
         }
         if (precision_arg) precision = va_arg(args, int);
+        if (floating) {
+            double value = length == LONG_DOUBLE ? (double)va_arg(args, long double) : va_arg(args, double);
+            unsigned flags = (left ? FMT_LEFT : 0) | (zero ? FMT_ZERO : 0) |
+                             (alternate ? FMT_ALT : 0) | (plus ? FMT_PLUS : 0) |
+                             (space ? FMT_SPACE : 0);
+            cpm_format_float(out, value, spec, width, precision, flags);
+            continue;
+        }
         char number[32], one[1];
         const char *text = number;
         size_t len = 0, zeros = 0;
@@ -186,11 +198,11 @@ static int format(struct output *out, const char *fmt, va_list args)
         size_t total = prefix_length + zeros + len;
         size_t padding = width > total ? width - total : 0;
         if (!left && zero && precision < 0 && spec != 'c' && spec != 's') { zeros += padding; padding = 0; }
-        if (!left) emit(out, NULL, ' ', padding);
-        emit(out, prefix, 0, prefix_length);
-        emit(out, NULL, '0', zeros);
-        emit(out, text, 0, len);
-        if (left) emit(out, NULL, ' ', padding);
+        if (!left) cpm_emit(out, NULL, ' ', padding);
+        cpm_emit(out, prefix, 0, prefix_length);
+        cpm_emit(out, NULL, '0', zeros);
+        cpm_emit(out, text, 0, len);
+        if (left) cpm_emit(out, NULL, ' ', padding);
     }
     if (!out->file && out->limit)
         out->buffer[out->used < out->limit ? out->used : out->limit - 1] = 0;
@@ -233,11 +245,25 @@ int fprintf(FILE *file, const char *fmt, ...)
     va_end(list);
     return result;
 }
+int vprintf(const char *fmt, va_list list)
+{
+    return vfprintf(stdout, fmt, list);
+}
+
 int printf(const char *fmt, ...)
 {
     va_list list;
     va_start(list, fmt);
-    int result = vfprintf(stdout, fmt, list);
+    int result = vprintf(fmt, list);
     va_end(list);
     return result;
+}
+
+void perror(const char *prefix)
+{
+    int error = errno;
+    const char *message = strerror(error);
+    if (prefix && *prefix) fprintf(stderr, "%s: %s\n", prefix, message);
+    else fprintf(stderr, "%s\n", message);
+    errno = error;
 }

@@ -2,7 +2,7 @@
 #ifndef CPM_STDLIB_H
 #define CPM_STDLIB_H
 #include <stddef.h>
-#define CPM_STDLIB_VERSION 1
+#define CPM_STDLIB_VERSION 3
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
 void *malloc(size_t);
@@ -13,7 +13,9 @@ void exit(int) __attribute__((noreturn));
 void abort(void) __attribute__((noreturn));
 int atoi(const char *);
 double atof(const char *);
+float strtof(const char *, char **);
 double strtod(const char *, char **);
+long double strtold(const char *, char **);
 long strtol(const char *, char **, int);
 unsigned long strtoul(const char *, char **, int);
 long long strtoll(const char *, char **, int);

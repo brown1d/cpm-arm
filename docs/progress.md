@@ -856,3 +856,57 @@ qemu-utilities` passed, followed by a `make qemu-sdk` run that verified
 the reordered archive. The SDK's packaged file runtime compiled using
 its staged headers. `git diff --check` passed. Physical Pi validation
 is pending.
+
+### CLIB — Standard C and POSIX parity
+
+Added `sdk/locale.c`, `locale.h` and `ctype.h` with C and POSIX
+locale selection, numeric conventions and ASCII character operations.
+Staged the headers with the standalone and SD SDKs and incremented
+the CLIB API revision. The runtime maps every exposed errno to a
+C-locale diagnostic and provides `perror`. Formatted counts that
+exceed the signed return type report `EOVERFLOW`, and writes to
+read-only drives report `EROFS`. BASIC retains its operator-facing
+diagnostics. Fixed text-mode `fputc` to convert its argument to an
+unsigned byte before checking for a newline.
+
+Added `tests/sdk/parity.c` and integrated it into `make qemu-sdk`.
+The same probe exercises formatting, allocation and failure,
+stream lifecycle and EOF, conversion and classification of every
+byte and EOF. The test compares the host libc with the GNU-built
+archive and the archive rebuilt inside CP/M. It can also compare
+C-locale error text with a glibc reference transcript.
+
+`make qemu-sdk qemu-basic qemu-microemacs qemu-games` passed.
+The parity probe also ran in a Debian 13 AArch64 QEMU VM linked
+against glibc. Its transcript is `build/sdk-glibc-parity.log`.
+`CPM_GLIBC_REFERENCE="$PWD/build/sdk-glibc-parity.log" make qemu-sdk`
+matched the glibc behavior and all 16 diagnostic lines, on both
+CLIB builds. `make release verify` passed, and `cpmls` found
+`CTYPE.H` and `LOCALE.H` on the staged system disk.
+`git diff --check` passed. Physical Pi validation is pending.
+
+### CLIB — Floating formatted output and scanning
+
+Added `vprintf` and binary64 floating-point output to the existing
+formatter. `sdk/fmtfloat.c` rounds exact decimal digits and hexadecimal
+mantissas to nearest with ties to even. Width, precision and truncated
+output counts share the existing formatter. `sdk/scan.c` adds
+`scanf`, `fscanf`, `sscanf` and the corresponding variadic interfaces.
+Shared float parsing rounds `strtof` directly to binary32 and handles
+binary64 `strtod` and `strtold`. TinyCC uses those same functions.
+
+Updated the SDK build, staged sources and public headers. Extended
+the libc parity probe to compare floating formatting, scanning,
+file lookahead and interactive console input. Split the on-target
+archive rebuild into commands within the CCP tail limit.
+The probe matched macOS libc and glibc in the Debian QEMU VM,
+including the direct binary32 rounding case. A temporary host
+check covered 7,000 float outputs against host libc or exact
+rational rounding; macOS differs on some hexadecimal ties and
+on signed NaN display. The binary32 and binary64 conversion checks
+matched the host on 12,008 inputs and end pointers. A Clang sanitizer
+probe passed width, lookahead, EOF and token growth cases.
+`make qemu-sdk qemu-basic qemu-microemacs qemu-games` passed with the
+glibc parity reference. `make qemu-sdk release verify` passed again
+with the final scanner build, and `git diff --check` passed.
+Physical Pi validation is pending.
