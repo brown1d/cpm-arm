@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "runtime.h"
 
 struct input {
     FILE *file;
@@ -26,7 +27,7 @@ struct token {
 static int peek(struct input *in)
 {
     if (!in->ready) {
-        in->next = in->file ? fgetc(in->file) : *in->text ? *in->text++ : EOF;
+        in->next = in->file ? cpm_scan_getc(in->file) : *in->text ? *in->text++ : EOF;
         in->ready = true;
     }
     return in->next;

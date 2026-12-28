@@ -910,3 +910,26 @@ probe passed width, lookahead, EOF and token growth cases.
 glibc parity reference. `make qemu-sdk release verify` passed again
 with the final scanner build, and `git diff --check` passed.
 Physical Pi validation is pending.
+
+### CLIB — Console scanf echo
+
+The temperature program needed `scanf("%f", &c)` to write to the
+`float` variable. Separately, the previous console scanner read single
+keys without echo. Updated `sdk/scan.c` and `sdk/files.c` so console
+scans read from the echoing BDOS 10 line editor and preserve unconsumed
+bytes for subsequent stdio reads. File and string scans keep their
+existing input paths. Frotz and other raw `getchar` users retain
+single-key input when no scanned line is pending.
+
+Extended the SDK parity test to check that typed digits echo before
+Enter, `100` converts to `212.000000`, Backspace edits the input,
+nonnumeric input fails cleanly, and a subsequent `getchar` can
+consume the buffered newline. The changes are statically linked.
+Programs need to be relinked with the updated archive.
+`make qemu-sdk qemu-games release verify` passed. The SDK test
+passed with both the packaged archive and the archive rebuilt
+on the CCP. The release kit is
+`cpm-arm-local-p10-55938d4247f5-6d2eef7f7cf2`. An ARM GCC format
+check rejected the missing address operator and accepted the
+corrected call. `git diff --check` passed. Physical Pi validation
+is pending.

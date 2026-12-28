@@ -39,7 +39,8 @@ TinyCC. The SDK has C locale interfaces, standard error diagnostics,
 floating formatted output and console, file and string scanning.
 The parity probe can use a glibc transcript for comparison. On Pi,
 use applications relinked against the rebuilt `CLIB.A` and repeat the
-console scan, startup, BASIC and MicroEMACS save checks.
+console scan, startup, BASIC and MicroEMACS save checks. For console
+`scanf`, verify echo and Backspace before pressing Enter.
 
 ## Keyboard regression
 

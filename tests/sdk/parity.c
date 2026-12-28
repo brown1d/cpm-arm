@@ -174,13 +174,27 @@ static int console_scan(void)
     float first;
     double second;
     if (scanf("%f %lf %4s", &first, &second, word) != 3 ||
-        first != -3.5f || second != 4.25 || strcmp(word, "DONE")) return 1;
+        first != -3.5f || second != 4.25 || strcmp(word, "DONE") || getchar() != '\n') return 1;
     return via_vprintf("Console read %.1f %.2f %s\n", (double)first, second, word) == 28 ? 0 : 2;
+}
+
+static int temperature(void)
+{
+    float c;
+    printf("Enter temperature in C: ");
+    if (scanf("%f", &c) != 1) {
+        puts("Invalid temperature");
+        return 1;
+    }
+    float f = c * 1.8f + 32.0f;
+    printf("Temperature in F: %.6f\n", (double)f);
+    return 0;
 }
 
 int main(int argc, char **argv)
 {
     if (argc > 1 && !strcmp(argv[1], "SCANSTD")) return console_scan();
+    if (argc > 1 && !strcmp(argv[1], "TEMP")) return temperature();
 #ifdef __GLIBC__
     puts("REFERENCE glibc");
 #endif

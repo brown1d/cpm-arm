@@ -9,7 +9,7 @@ import tempfile
 
 from disks import BLOCKS, BLOCK_BYTES, DIRECTORY_BLOCKS, DISKDEFS, DRIVES, FORMAT, OUTPUT
 from disks import image_bytes, record_data, seeds
-from qemu import regression
+from qemu import CCP_PROMPT, read_until, regression
 from qemu_extra_utilities import ask
 from qemu_storage import make_card, mtools
 from sdk import native_runtime_sources, RUNTIME_C
@@ -89,6 +89,28 @@ def check_parity(output, references):
             raise ValueError(f"CLIB parity mismatch: expected {expected!r}; got {actual!r}")
 
 
+def check_console_scan(proc, selector, uart):
+    ask(proc, selector, uart, b"PARITY SCANSTD\r-3.5 4.25 DONE\r",
+        b"-3.5 4.25 DONE\r\nConsole read -3.5 4.25 DONE")
+
+    def expect(data):
+        start = len(uart)
+        read_until(proc, selector, uart, lambda seen: data in seen[start:], timeout=15)
+        if data not in uart[start:]:
+            raise ValueError(f"Console scan expected {data!r}, got {bytes(uart[start:])!r}")
+
+    proc.stdin.write(b"PARITY TEMP\r")
+    expect(b"Enter temperature in C: ")
+    proc.stdin.write(b"100")
+    expect(b"100")
+    proc.stdin.write(b"\r")
+    expect(b"\r\nTemperature in F: 212.000000\r\n\r\nA>")
+    ask(proc, selector, uart, b"PARITY TEMP\r10x\x080\r",
+        b"10x\b \b0\r\nTemperature in F: 212.000000", prompt=CCP_PROMPT)
+    ask(proc, selector, uart, b"PARITY TEMP\rno\r",
+        b"no\r\nInvalid temperature", prompt=CCP_PROMPT)
+
+
 def native_dialogue(proc, selector, uart, references):
     def send(command, expected):
         return ask(proc, selector, uart, command.encode() + b"\r", expected.encode(), timeout=70)
@@ -129,8 +151,7 @@ def native_dialogue(proc, selector, uart, references):
     send("CC -C PARITY.C", "PARITY.O saved and synced")
     send("LOARM PARITY.ARM=CRT0.O,PARITY.O,CLIB.A", "executable and map synced")
     check_parity(send("PARITY", "PARITY OK"), references)
-    ask(proc, selector, uart, b"PARITY SCANSTD\r-3.5 4.25 DONE",
-        b"Console read -3.5 4.25 DONE", timeout=20)
+    check_console_scan(proc, selector, uart)
     names = []
     for source in RUNTIME_C:
         target = "C:" + source[:-2] + ".O"
@@ -151,6 +172,7 @@ def native_dialogue(proc, selector, uart, references):
     send("PREINIT PREINIT", "SDK pre-start I/O checks OK")
     send("LOARM PARITY.ARM=NCRT0.O,PARITY.O,C:REBUILD.A", "executable and map synced")
     check_parity(send("PARITY", "PARITY OK"), references)
+    check_console_scan(proc, selector, uart)
     send("SYNC", "media synced")
 
 

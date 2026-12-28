@@ -27,6 +27,13 @@ static FILE slots[SLOT_COUNT] = {
 };
 FILE *stdin = slots, *stdout = slots + 1, *stderr = slots + 2;
 
+/* BDOS 10 returns a counted line after echo and editing. Reserve an extra
+   byte for the newline exposed by stdio. */
+static struct {
+    unsigned char capacity, length, text[256];
+} console_line;
+static unsigned console_next, console_end;
+
 static bool name_for(const char *path, struct file_name *f)
 {
     char name[16];
@@ -192,6 +199,7 @@ int fgetc(FILE *f)
     }
     if (f->console) {
         if (!cpm_runtime_ready()) return failed(f, EIO);
+        if (console_next < console_end) return console_line.text[console_next++];
         int c = get_key();
         return c == '\r' ? '\n' : c;
     }
@@ -213,6 +221,21 @@ int fgetc(FILE *f)
         c = '\n';
     }
     return c;
+}
+
+int cpm_scan_getc(FILE *f)
+{
+    if (f != slots || f->pushed >= 0 || console_next < console_end)
+        return fgetc(f);
+    if (!cpm_runtime_ready()) return failed(f, EIO);
+    console_line.capacity = sizeof console_line.text - 1;
+    cpm_bdos(10, (uintptr_t)&console_line);
+    if (console_line.length == console_line.capacity) put_char('\r');
+    put_char('\n');
+    console_line.text[console_line.length] = '\n';
+    console_next = 0;
+    console_end = (unsigned)console_line.length + 1;
+    return fgetc(f);
 }
 
 static int put_byte(FILE *f, unsigned char c)
